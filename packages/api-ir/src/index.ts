@@ -74,3 +74,10 @@ export {
   type RuntimePlan,
   type RuntimeStep,
 } from "./compiler.ts";
+
+export { executePlan } from "./executor.ts";
+export type {
+  ExecutionOptions,
+  ExecutionRequest,
+  ExecutionResult,
+} from "./executor.ts";
