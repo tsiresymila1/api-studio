@@ -64,10 +64,10 @@ export const NODE_REGISTRY: Record<WorkflowNodeType, NodeDefinition> = {
     description: "Reads or writes the node's dataset and emits an empty branch when no row is returned.",
     inputs: ["in"],
     outputs: ["next", "empty"],
-    defaultConfig: { table: "", operation: "select", filter: {}, data: {} },
+    defaultConfig: { table: "", operation: "find", filter: {}, data: {} },
     configFields: [
       { name: "table", type: "string", required: true, default: "" },
-      { name: "operation", type: "string", required: true, default: "select" },
+      { name: "operation", type: "string", required: true, default: "find" },
       { name: "filter", type: "object", required: false, default: {} },
       { name: "data", type: "object", required: false, default: {} },
     ],
