@@ -66,3 +66,11 @@ export interface ValidationIssue {
 }
 
 export { validateWorkflow } from "./validation.ts";
+
+export {
+  compileWorkflow,
+  type CompileIds,
+  type CompileResult,
+  type RuntimePlan,
+  type RuntimeStep,
+} from "./compiler.ts";
