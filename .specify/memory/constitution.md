@@ -1,50 +1,33 @@
-# [PROJECT_NAME] Constitution
-<!-- Example: Spec Constitution, TaskFlow Constitution, etc. -->
+# API Studio Constitution
 
 ## Core Principles
 
-### [PRINCIPLE_1_NAME]
-<!-- Example: I. Library-First -->
-[PRINCIPLE_1_DESCRIPTION]
-<!-- Example: Every feature starts as a standalone library; Libraries must be self-contained, independently testable, documented; Clear purpose required - no organizational-only libraries -->
+### I. Library-First
 
-### [PRINCIPLE_2_NAME]
-<!-- Example: II. CLI Interface -->
-[PRINCIPLE_2_DESCRIPTION]
-<!-- Example: Every library exposes functionality via CLI; Text in/out protocol: stdin/args → stdout, errors → stderr; Support JSON + human-readable formats -->
+Le modèle, la validation, la compilation et l'exécution de référence vivent dans `packages/api-ir`, indépendamment de toute application. Chaque capacité est testable isolément avant d'être consommée par un service.
 
-### [PRINCIPLE_3_NAME]
-<!-- Example: III. Test-First (NON-NEGOTIABLE) -->
-[PRINCIPLE_3_DESCRIPTION]
-<!-- Example: TDD mandatory: Tests written → User approved → Tests fail → Then implement; Red-Green-Refactor cycle strictly enforced -->
+### II. Contrat Unique
 
-### [PRINCIPLE_4_NAME]
-<!-- Example: IV. Integration Testing -->
-[PRINCIPLE_4_DESCRIPTION]
-<!-- Example: Focus areas requiring integration tests: New library contract tests, Contract changes, Inter-service communication, Shared schemas -->
+Le plan compilé (`RuntimePlan`) est le seul contrat entre la conception et l'exécution. Les runtimes TypeScript et Rust consomment le même schéma JSON et doivent produire des résultats identiques pour les mêmes entrées.
 
-### [PRINCIPLE_5_NAME]
-<!-- Example: V. Observability, VI. Versioning & Breaking Changes, VII. Simplicity -->
-[PRINCIPLE_5_DESCRIPTION]
-<!-- Example: Text I/O ensures debuggability; Structured logging required; Or: MAJOR.MINOR.BUILD format; Or: Start simple, YAGNI principles -->
+### III. Test-First (NON-NEGOTIABLE)
 
-## [SECTION_2_NAME]
-<!-- Example: Additional Constraints, Security Requirements, Performance Standards, etc. -->
+Aucune fonctionnalité n'est considérée terminée sans un gate exécutable qui échoue avant l'implémentation et passe après. Interdiction de désactiver un test, d'abaisser un seuil ou d'utiliser `@ts-ignore` pour forcer un gate vert.
 
-[SECTION_2_CONTENT]
-<!-- Example: Technology stack requirements, compliance standards, deployment policies, etc. -->
+### IV. Intégration Bout en Bout
 
-## [SECTION_3_NAME]
-<!-- Example: Development Workflow, Review Process, Quality Gates, etc. -->
+Les tests couvrent les parcours complets : composér → valider → compiler → publier → exécuter, avec des serveurs locaux et sans dépendance réseau externe.
 
-[SECTION_3_CONTENT]
-<!-- Example: Code review requirements, testing gates, deployment approval process, etc. -->
+### V. Simplicité et traçabilité
+
+Pas d'authentification, de base de données externe ou d'exécution de code arbitraire dans ce boilerplate. Toute décision technique est consignée dans les documents directeurs (`docs/autopilot/`) et le journal d'exécution.
+
+## Development Workflow
+
+Chaque tâche possède un fichier `.autopilot/tasks/NNN-slug.md` avec un gate, une liste de fichiers autorisés et une liste d'actions interdites. Une tâche passe par builder → vérification (scope + gate tâche + gate dépôt) → revue indépendante → commit.
 
 ## Governance
-<!-- Example: Constitution supersedes all other practices; Amendments require documentation, approval, migration plan -->
 
-[GOVERNANCE_RULES]
-<!-- Example: All PRs/reviews must verify compliance; Complexity must be justified; Use [GUIDANCE_FILE] for runtime development guidance -->
+Cette constitution est la source des principes de conception. Toute violation doit être justifiée dans `plan.md` (Complexity Tracking) et validée dans `docs/autopilot/`.
 
-**Version**: [CONSTITUTION_VERSION] | **Ratified**: [RATIFICATION_DATE] | **Last Amended**: [LAST_AMENDED_DATE]
-<!-- Example: Version: 2.1.1 | Ratified: 2025-06-13 | Last Amended: 2025-07-16 -->
+**Version**: 1.0.0 | **Ratified**: 2026-11-28 | **Last Amended**: 2026-11-28
