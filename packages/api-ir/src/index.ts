@@ -1,3 +1,15 @@
+export {
+  NODE_REGISTRY,
+  getNodeDefinition,
+  isPortValid,
+} from "./registry.ts";
+export type {
+  ConfigField,
+  ConfigFieldType,
+  NodeDefinition,
+  PortDirection,
+} from "./registry.ts";
+
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
 export interface ApiDefinition {
