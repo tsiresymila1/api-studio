@@ -61,46 +61,8 @@ export interface ValidationIssue {
   message: string;
   nodeId?: string;
   edgeId?: string;
+  /** Name of the offending port handle or config field, when applicable. */
+  field?: string;
 }
 
-/** Basic graph validation. Extend with node config, port and cycle rules. */
-export function validateWorkflow(
-  workflow: WorkflowDefinition,
-): ValidationIssue[] {
-  const issues: ValidationIssue[] = [];
-  const nodeIds = new Set<string>();
-
-  if (workflow.nodes.length === 0) {
-    issues.push({ code: "EMPTY_WORKFLOW", message: "Workflow has no nodes." });
-  }
-
-  for (const node of workflow.nodes) {
-    if (nodeIds.has(node.id)) {
-      issues.push({
-        code: "DUPLICATE_NODE_ID",
-        message: `Duplicate node id: ${node.id}`,
-        nodeId: node.id,
-      });
-    }
-    nodeIds.add(node.id);
-  }
-
-  for (const edge of workflow.edges) {
-    if (!nodeIds.has(edge.source)) {
-      issues.push({
-        code: "MISSING_EDGE_SOURCE",
-        message: `Edge ${edge.id} references missing source ${edge.source}.`,
-        edgeId: edge.id,
-      });
-    }
-    if (!nodeIds.has(edge.target)) {
-      issues.push({
-        code: "MISSING_EDGE_TARGET",
-        message: `Edge ${edge.id} references missing target ${edge.target}.`,
-        edgeId: edge.id,
-      });
-    }
-  }
-
-  return issues;
-}
+export { validateWorkflow } from "./validation.ts";
