@@ -7,6 +7,7 @@
     "dev": "pnpm --filter studio dev",
     "build": "pnpm --filter studio build",
     "lint": "pnpm --filter studio lint",
-    "typecheck": "pnpm --filter studio typecheck"
+    "typecheck": "pnpm --filter studio typecheck",
+    "test": "pnpm -r --if-present test"
   }
 }
