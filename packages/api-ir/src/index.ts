@@ -28,6 +28,10 @@ export interface EndpointDefinition {
   workflow: WorkflowDefinition;
   /** Consumer scopes required to execute this endpoint (empty = public to key holders). */
   scopes?: string[];
+  /** Cache successful responses for this many seconds (0 = disabled). */
+  cacheTtlSeconds?: number;
+  /** Maximum executions per API key per minute (0 = unlimited). */
+  quotaPerMinute?: number;
 }
 
 export interface WorkflowDefinition {

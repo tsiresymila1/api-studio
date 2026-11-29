@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/ws/:wsId/project/:projectId/:section(endpoints|workflows|access|monitoring|account|workspace|automation)",
+        source: "/ws/:wsId/project/:projectId/:section(endpoints|workflows|access|monitoring|account|workspace|automation|marketplace)",
         destination: "/?page=:section&workspaceId=:wsId&projectId=:projectId",
       },
       {
@@ -14,7 +14,7 @@ const nextConfig: NextConfig = {
         destination: "/?page=workspace&workspaceId=:wsId&projectId=:projectId",
       },
       {
-        source: "/workspace/project/:projectId/:section(endpoints|workflows|access|monitoring|account|workspace|automation)",
+        source: "/workspace/project/:projectId/:section(endpoints|workflows|access|monitoring|account|workspace|automation|marketplace)",
         destination: "/?page=:section&projectId=:projectId",
       },
     ];

@@ -501,6 +501,90 @@ test("test route executes an unpublished draft endpoint", async () => {
   }
 });
 
+test("endpoint cache returns a hit on the second identical execution", async () => {
+  const { store, app, owner, ws, project } = await setup();
+  try {
+    await createDemo(app, owner.token, ws, project);
+    await publish(app, owner.token, ws, project);
+    const api = store.getApi("demo")!;
+    store.updateApi("demo", {
+      ...api,
+      endpoints: api.endpoints.map((endpoint) => ({ ...endpoint, cacheTtlSeconds: 60 })),
+    });
+    const input = {
+      method: "POST",
+      token: owner.token,
+      body: { environment: "dev", endpointId: "hello", body: { name: "Ada" } },
+    };
+    const first = await call(app, "/apis/demo/execute", input);
+    assert.equal(first.status, 200);
+    const firstBody = await first.json<Record<string, unknown>>();
+    assert.ok(firstBody.cache !== "hit");
+    const second = await call(app, "/apis/demo/execute", input);
+    const secondBody = await second.json<Record<string, unknown>>();
+    assert.equal(secondBody.cache, "hit");
+  } finally {
+    store.close();
+  }
+});
+
+test("marketplace apps can be installed and removed per workspace", async () => {
+  const { app, owner, ws } = await setup();
+  try {
+    const installed = await call(app, "/marketplace/apps/audit-logger/install", {
+      method: "POST",
+      token: owner.token,
+      body: { workspaceId: ws.id },
+    });
+    assert.equal(installed.status, 200);
+    const listed = await call(app, `/marketplace/apps?workspaceId=${ws.id}`, {
+      token: owner.token,
+    });
+    assert.equal(listed.status, 200);
+    const result = await listed.json<{ apps: Array<{ key: string; installed: boolean }> }>();
+    assert.equal(result.apps.find((item) => item.key === "audit-logger")?.installed, true);
+    assert.equal(result.apps.find((item) => item.key === "error-alert")?.installed, false);
+    const removed = await call(app, `/marketplace/apps/audit-logger?workspaceId=${ws.id}`, {
+      method: "DELETE",
+      token: owner.token,
+    });
+    assert.equal(removed.status, 204);
+  } finally {
+    // each setup keeps its own store; nothing global to close here
+  }
+});
+
+test("endpoint request body schema is enforced at runtime", async () => {
+  const { store, app, owner, ws, project } = await setup();
+  try {
+    await createDemo(app, owner.token, ws, project);
+    const api = store.getApi("demo")!;
+    store.updateApi("demo", {
+      ...api,
+      endpoints: api.endpoints.map((endpoint) => ({
+        ...endpoint,
+        request: {
+          bodySchema: {
+            type: "object",
+            required: ["name"],
+            properties: { name: { type: "string", minLength: 2 } },
+          },
+        },
+      })),
+    });
+    const rejected = await call(app, "/apis/demo/test", {
+      method: "POST",
+      token: owner.token,
+      body: { endpointId: "hello", body: { name: "A" } },
+    });
+    assert.equal(rejected.status, 200);
+    const result = await rejected.json<ExecutionResult>();
+    assert.equal(result.status, 422);
+  } finally {
+    store.close();
+  }
+});
+
 test("OAuth2 client credentials issue a scoped JWT and endpoints enforce scopes", async () => {
   const { store, app, owner, ws, project } = await setup();
   try {

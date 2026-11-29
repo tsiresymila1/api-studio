@@ -77,6 +77,24 @@ export function EndpointEditor({
             placeholder="users, public"
           />
         </Field>
+        <Field label="Cache TTL (seconds)" hint="0 disables caching.">
+          <input
+            className="input"
+            type="number"
+            min={0}
+            value={endpoint.cacheTtlSeconds ?? 0}
+            onChange={(event) => { onChange({ cacheTtlSeconds: Number(event.target.value) || 0 }); onDirty(); }}
+          />
+        </Field>
+        <Field label="Quota per minute" hint="0 disables the per-key quota.">
+          <input
+            className="input"
+            type="number"
+            min={0}
+            value={endpoint.quotaPerMinute ?? 0}
+            onChange={(event) => { onChange({ quotaPerMinute: Number(event.target.value) || 0 }); onDirty(); }}
+          />
+        </Field>
         <Field label="Summary">
           <input
             className="input"

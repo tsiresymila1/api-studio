@@ -578,6 +578,30 @@ export const client = {
     },
   },
 
+  marketplace: {
+    list: (workspaceId?: string) =>
+      request<{
+        apps: Array<{
+          key: string;
+          name: string;
+          description: string;
+          category: string;
+          events: string[];
+          installed: boolean;
+        }>;
+        workspaceId: string | null;
+      }>(`/marketplace/apps${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`),
+    install: (key: string, workspaceId: string) =>
+      request<Record<string, unknown>>(`/marketplace/apps/${encodeURIComponent(key)}/install`, {
+        method: "POST",
+        body: { workspaceId },
+      }),
+    uninstall: (key: string, workspaceId: string) =>
+      request<null>(`/marketplace/apps/${encodeURIComponent(key)}?workspaceId=${encodeURIComponent(workspaceId)}`, {
+        method: "DELETE",
+      }),
+  },
+
   automation: {
     schedules: (apiId: string) =>
       request<Array<Record<string, unknown>>>(`/apis/${encodeURIComponent(apiId)}/schedules`),

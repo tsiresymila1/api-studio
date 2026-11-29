@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { gzipSync } from "node:zlib";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { cors } from "hono/cors";
 import { streamSSE } from "hono/streaming";
@@ -42,6 +43,7 @@ import {
 import { createDatabaseHandler } from "./database.ts";
 import { alterTableStatements, createTableStatement } from "./schema-sql.ts";
 import { dispatchWebhooks, runDueSchedules } from "./automation.ts";
+import { findApp, MARKET_APPS } from "./marketplace.ts";
 import {
   connectionHint,
   isConnectionType,
@@ -382,6 +384,33 @@ export interface CreateAppOptions {
 }
 
 /** Builds the Hono application around a Store (no port binding required). */
+/**
+ * Applies the endpoint's documented JSON body schema to the compiled plan so
+ * request validation happens at runtime, not only in the editor.
+ */
+function applyBodySchema<T extends RuntimePlan>(plan: T, endpoint: EndpointDefinition): T {
+  const request = (endpoint as unknown as { request?: { bodySchema?: unknown; body?: unknown } }).request;
+  const schema = request?.bodySchema ?? request?.body;
+  if (!schema || typeof schema !== "object" || Array.isArray(schema)) return plan;
+  const steps = plan.steps.map((step) => ({ ...step, config: { ...(step.config ?? {}) } }));
+  const triggerIndex = steps.findIndex((step) => step.type === "http-trigger");
+  if (triggerIndex < 0) return plan;
+  const existing = steps.find((step) => step.type === "validate");
+  if (existing) {
+    if (!existing.config.schema) existing.config.schema = schema;
+    return { ...plan, steps };
+  }
+  const step = {
+    id: "__request-schema",
+    type: "validate" as const,
+    config: { schema, source: "body" },
+    next: steps[triggerIndex]!.next,
+  };
+  steps[triggerIndex]!.next = step.id;
+  steps.splice(triggerIndex + 1, 0, step);
+  return { ...plan, steps };
+}
+
 export function createApp(store: Store, options: CreateAppOptions = {}) {
   const app = new Hono<AppEnv>();
   /** In-memory SSE subscribers, notified after every persisted event. */
@@ -407,11 +436,31 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
   /** Persists and streams a lifecycle event (same public, sensitive-free shape). */
   const emit = (event: ControlPlaneEvent) => {
     const saved = record(event);
-    dispatchWebhooks(store, store.getApiRecord(event.apiId)?.workspace_id ?? undefined, saved);
+    const workspaceId = store.getApiRecord(event.apiId)?.workspace_id ?? undefined;
+    if (workspaceId) {
+      dispatchWebhooks(store, workspaceId, saved);
+      if (store.isAppInstalled(workspaceId, "audit-logger")) {
+        store.appendAudit({
+          workspaceId,
+          actorId: "market-app",
+          action: `app.audit.${saved.type}`,
+          target: `api:${saved.apiId}`,
+        });
+      }
+      if (saved.type !== "alert" && event.status !== undefined && event.status >= 400 && store.isAppInstalled(workspaceId, "error-alert")) {
+        record({ type: "alert", apiId: event.apiId, status: event.status, payload: { source: saved.type } });
+      }
+    }
     return saved;
   };
+  const retentionDays = Number(process.env.EXECUTION_RETENTION_DAYS ?? "90");
+  if (Number.isFinite(retentionDays) && retentionDays > 0) {
+    store.deleteExecutionsBefore(new Date(Date.now() - retentionDays * 86_400_000).toISOString());
+  }
   const automationTimer = setInterval(() => void runDueSchedules(store), 60_000);
   automationTimer.unref?.();
+  const responseCache = new Map<string, { expires: number; body: unknown }>();
+  const endpointQuotas = new Map<string, { minute: number; count: number }>();
 
   const bearerToken = (c: AppContext): string | null => {
     const header = c.req.header("authorization");
@@ -793,7 +842,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     if (result.issues.length > 0 || !result.plan) {
       return jsonError(c, 422, "Invalid workflow.", result.issues);
     }
-    return c.json({ plan: result.plan, issues: [] });
+    return c.json({ plan: applyBodySchema(result.plan!, endpoint), issues: [] });
   });
 
   app.post("/apis/:id/test", auth, requireApiRole(...ROLE_SETS.read), async (c) => {
@@ -823,7 +872,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     };
     const requestId = randomUUID();
     const startedAt = performance.now();
-    const result = await executePlan(compiled.plan, request, {
+    const result = await executePlan(applyBodySchema(compiled.plan, endpoint), request, {
       database: createDatabaseHandler(store, record.workspace_id ?? null),
     });
     const environment = canonicalEnvironment(
@@ -935,7 +984,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       apiId: api.id,
       version,
       environment: environmentName,
-      plan: result.plan,
+      plan: applyBodySchema(result.plan!, endpoint),
     });
     store.updateApi(api.id, { ...api, version });
     emit({
@@ -1097,6 +1146,25 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     const selectedEndpoint = store
       .getApi(apiRecord.definition.id)
       ?.endpoints.find((endpoint) => endpoint.id === body.endpointId);
+    const cacheTtl = Number(selectedEndpoint?.cacheTtlSeconds ?? 0);
+    const quota = Number(selectedEndpoint?.quotaPerMinute ?? 0);
+    const cacheKey = `${id}:${body.endpointId ?? ""}:${body.method ?? ""}:${body.path ?? ""}:${JSON.stringify(body.body ?? null)}`;
+    const cached = responseCache.get(cacheKey);
+    if (cacheTtl > 0 && cached && cached.expires > Date.now()) {
+      return c.json({ ...(cached.body as object), requestId, cache: "hit" });
+    }
+    const keyId = c.get("apiKeyId");
+    if (quota > 0 && keyId) {
+      const minute = Math.floor(Date.now() / 60_000);
+      const quotaKey = `${keyId}:${body.endpointId ?? ""}`;
+      const current = endpointQuotas.get(quotaKey);
+      const count = current?.minute === minute ? current.count + 1 : 1;
+      endpointQuotas.set(quotaKey, { minute, count });
+      if (count > quota) {
+        return jsonError(c, 429, "Endpoint quota exceeded for the current minute.");
+      }
+    }
+
     const requiredScopes = selectedEndpoint?.scopes ?? [];
     if (requiredScopes.length > 0 && !c.get("auth")) {
       const keyId = c.get("apiKeyId");
@@ -1164,7 +1232,9 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       }
     }
 
-    const runPlan = async (plan: RuntimePlan): Promise<void> => {
+    const runPlan = async (basePlan: RuntimePlan): Promise<void> => {
+      const endpoint = store.getApi(id)?.endpoints.find((item) => item.id === basePlan.endpointId);
+      const plan = applyBodySchema({ ...basePlan }, endpoint ?? ({} as EndpointDefinition));
       if (typeof body.endpointId === "string" && body.endpointId !== plan.endpointId) {
         status = 404;
         errorCode = "ENDPOINT_NOT_FOUND";
@@ -1198,6 +1268,16 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
         // No request body or other sensitive data is persisted.
         payload: { endpointId: plan.endpointId, planId: plan.id },
       });
+      if (cacheTtl > 0 && result.status < 400) {
+        const payload = {
+          status: result.status,
+          headers: result.headers,
+          body: result.body,
+          steps: result.steps,
+          events: result.events,
+        };
+        responseCache.set(cacheKey, { expires: Date.now() + cacheTtl * 1000, body: payload });
+      }
       status = result.status;
       errorCode = executionErrorCode(result);
       resultStatus = result.status;
@@ -1348,6 +1428,20 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
 
     const headers = new Headers(response.headers);
     headers.set("x-request-id", requestId);
+    if (/\bgzip\b/i.test(c.req.header("accept-encoding") ?? "")) {
+      const text = await response.clone().text();
+      if (text.length > 1024) {
+        const compressed = gzipSync(Buffer.from(text));
+        headers.set("content-encoding", "gzip");
+        headers.set("content-length", String(compressed.length));
+        headers.set("vary", "accept-encoding");
+        return new Response(new Uint8Array(compressed), {
+          status: response.status,
+          statusText: response.statusText,
+          headers,
+        });
+      }
+    }
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,
@@ -1474,6 +1568,42 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
   /* ---------------------------------------------------------------- */
   /* Workspaces and members                                            */
   /* ---------------------------------------------------------------- */
+
+  app.get("/marketplace/apps", auth, (c) => {
+    const authContext = c.get("auth")!;
+    const workspaceId = c.req.query("workspaceId")
+      ?? store.listWorkspacesForUser(authContext.user.id)[0]?.id;
+    const installed = workspaceId ? store.listInstalledApps(workspaceId) : [];
+    return c.json({
+      apps: MARKET_APPS.map((app) => ({ ...app, installed: installed.includes(app.key) })),
+      workspaceId: workspaceId ?? null,
+    });
+  });
+
+  app.post("/marketplace/apps/:key/install", auth, async (c) => {
+    const body = (await readJson(c)) ?? {};
+    const input = isRecord(body) ? body : {};
+    const workspaceId = typeof input.workspaceId === "string" ? input.workspaceId : c.req.query("workspaceId");
+    if (!workspaceId) return jsonError(c, 422, "workspaceId is required.");
+    if (!findApp(c.req.param("key"))) return jsonError(c, 404, "App not found.");
+    const role = store.getMembership(workspaceId, c.get("auth")!.user.id);
+    if (!role || !ROLE_SETS.projectWrite.includes(role)) {
+      return jsonError(c, 403, "Insufficient permissions.");
+    }
+    return c.json(store.installApp(workspaceId, c.req.param("key")));
+  });
+
+  app.delete("/marketplace/apps/:key", auth, async (c) => {
+    const workspaceId = c.req.query("workspaceId");
+    if (!workspaceId) return jsonError(c, 422, "workspaceId is required.");
+    const role = store.getMembership(workspaceId, c.get("auth")!.user.id);
+    if (!role || !ROLE_SETS.projectWrite.includes(role)) {
+      return jsonError(c, 403, "Insufficient permissions.");
+    }
+    return store.uninstallApp(workspaceId, c.req.param("key"))
+      ? c.body(null, 204)
+      : jsonError(c, 404, "App is not installed.");
+  });
 
   app.get("/workspaces", auth, (c) => {
     return c.json(store.listWorkspacesForUser(c.get("auth")!.user.id));

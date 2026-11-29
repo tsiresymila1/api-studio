@@ -15,6 +15,7 @@ import {
   Braces,
   Building2,
   Timer,
+  Store,
   CirclePlay,
   CloudUpload,
   KeyRound,
@@ -61,6 +62,7 @@ import { EventsPanel } from "../components/EventsPanel";
 import { NodeConfigPanel } from "../components/NodeConfigPanel";
 import { OpenApiPanel } from "../components/OpenApiPanel";
 import { ProjectPicker } from "../components/ProjectPicker";
+import { MarketplaceSection } from "../components/MarketplaceSection";
 import { PublishPanel } from "../components/PublishPanel";
 import { TestRunner } from "../components/TestRunner";
 import { ValidationPanel } from "../components/ValidationPanel";
@@ -96,7 +98,7 @@ const TABS: Array<{ id: RightTab; label: string; icon: typeof Settings2 }> = [
   { id: "audit", label: "Audit", icon: ScrollText },
 ];
 
-type Section = "endpoints" | "workflows" | "access" | "monitoring" | "account" | "workspace" | "automation";
+type Section = "endpoints" | "workflows" | "access" | "monitoring" | "account" | "workspace" | "automation" | "marketplace";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
   { id: "endpoints", label: "Endpoints", icon: Route },
@@ -106,6 +108,7 @@ const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
   { id: "account", label: "Account", icon: UserRound },
   { id: "workspace", label: "Workspace", icon: Building2 },
   { id: "automation", label: "Automation", icon: Timer },
+  { id: "marketplace", label: "Marketplace", icon: Store },
 ];
 
 export default function StudioPage() {
@@ -354,7 +357,7 @@ export default function StudioPage() {
       } else if (event.shiftKey && event.key.toLowerCase() === "p") {
         event.preventDefault();
         setRightTab("publish");
-      } else if (["1", "2", "3", "4", "5", "6", "7"].includes(event.key)) {
+      } else if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(event.key)) {
         event.preventDefault();
         const next = SECTIONS[Number(event.key) - 1];
         if (next) {
@@ -633,6 +636,11 @@ export default function StudioPage() {
           {section === "account" ? (
             <section className="admin-pane admin-workarea">
               <AccountSection session={session} onSignOut={signOut} />
+            </section>
+          ) : null}
+          {section === "marketplace" ? (
+            <section className="admin-pane admin-workarea">
+              <MarketplaceSection workspaceId={workspaceId} />
             </section>
           ) : null}
           {section === "automation" ? (

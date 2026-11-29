@@ -841,6 +841,14 @@ export class Store {
         enabled INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS market_apps (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        app_key TEXT NOT NULL,
+        enabled INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL,
+        UNIQUE (workspace_id, app_key)
+      );
       CREATE TABLE IF NOT EXISTS rate_limit_counters (
         key_hash TEXT NOT NULL,
         minute_bucket TEXT NOT NULL,
@@ -1798,6 +1806,47 @@ export class Store {
     return this.db.prepare("DELETE FROM webhooks WHERE id = ?").run(id).changes > 0;
   }
 
+
+  installApp(workspaceId: string, key: string): Record<string, unknown> {
+    const row = {
+      id: randomUUID(),
+      workspace_id: workspaceId,
+      app_key: key,
+      enabled: 1,
+      created_at: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO market_apps (id, workspace_id, app_key, enabled, created_at)
+         VALUES (?, ?, ?, 1, ?)
+         ON CONFLICT (workspace_id, app_key) DO UPDATE SET enabled = 1`,
+      )
+      .run(row.id, row.workspace_id, row.app_key, row.created_at);
+    return row;
+  }
+
+  uninstallApp(workspaceId: string, key: string): boolean {
+    return this.db
+      .prepare("DELETE FROM market_apps WHERE workspace_id = ? AND app_key = ?")
+      .run(workspaceId, key).changes > 0;
+  }
+
+  isAppInstalled(workspaceId: string, key: string): boolean {
+    return Boolean(
+      this.db
+        .prepare("SELECT 1 FROM market_apps WHERE workspace_id = ? AND app_key = ? AND enabled = 1")
+        .get(workspaceId, key),
+    );
+  }
+
+  listInstalledApps(workspaceId: string): string[] {
+    return (
+      this.db
+        .prepare("SELECT app_key FROM market_apps WHERE workspace_id = ? AND enabled = 1")
+        .all(workspaceId) as Array<{ app_key: string }>
+    ).map((row) => row.app_key);
+  }
+
   createConnection(input: {
     workspaceId: string;
     projectId: string;
@@ -2468,6 +2517,10 @@ export class Store {
   }
 
   /** Most recent executions first, optionally scoped to a workspace and API. */
+  deleteExecutionsBefore(iso: string): number {
+    return this.db.prepare("DELETE FROM executions WHERE at < ?").run(iso).changes;
+  }
+
   listExecutions(
     filters: { workspaceId?: string; apiId?: string; limit?: number } = {},
   ): Execution[] {
