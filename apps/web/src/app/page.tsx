@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   addEdge,
   useEdgesState,
@@ -55,7 +56,6 @@ import { AutomationSection } from "../components/AutomationSection";
 import { WorkspaceSection } from "../components/WorkspaceSection";
 import { ApiTree } from "../components/ApiTree";
 import { AuditPanel } from "../components/AuditPanel";
-import { AuthPanel } from "../components/AuthPanel";
 import { EndpointEditor } from "../components/EndpointEditor";
 import { EventsPanel } from "../components/EventsPanel";
 import { NodeConfigPanel } from "../components/NodeConfigPanel";
@@ -109,12 +109,14 @@ const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
 ];
 
 export default function StudioPage() {
+  const router = useRouter();
   const { resolvedTheme, setTheme } = useTheme();
   const confirm = useConfirm();
   const [section, setSection] = useState<Section>("workflows");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
+  const [sessionReady, setSessionReady] = useState(false);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [workspaceId, setWorkspaceId] = useState<string | null>(null);
   const [projects, setProjects] = useState<Project[]>([]);
@@ -144,7 +146,10 @@ export default function StudioPage() {
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const skipAutosave = useRef(true);
 
-  useEffect(() => setSession(client.auth.session()), []);
+  useEffect(() => {
+    setSession(client.auth.session());
+    setSessionReady(true);
+  }, []);
 
   const refreshApis = useCallback(async (workspace: string | null) => {
     const result = await client.apis.list(workspace ?? undefined);
@@ -449,8 +454,16 @@ export default function StudioPage() {
     setApis([]);
   };
 
-  if (!session) {
-    return <main className="app-shell"><AuthPanel onAuthenticated={setSession} /></main>;
+  useEffect(() => {
+    if (sessionReady && !session) router.replace("/auth/login");
+  }, [sessionReady, session, router]);
+
+  if (!sessionReady || !session) {
+    return (
+      <main className="app-shell flex min-h-screen items-center justify-center">
+        <p className="text-sm text-muted-foreground">Loading API Studio…</p>
+      </main>
+    );
   }
 
   return (

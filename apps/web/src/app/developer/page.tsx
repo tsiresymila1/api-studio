@@ -97,19 +97,14 @@ export default function DeveloperPage() {
             <CardTitle>Developer portal</CardTitle>
             <CardDescription>Sign in to manage your apps and API keys.</CardDescription>
           </CardHeader>
-          <CardContent>
-            <form onSubmit={(event) => void submit(event)} className="flex flex-col gap-3">
-              <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
-              <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" required />
-              {error ? <p className="text-sm text-destructive">{error}</p> : null}
-              <Button type="submit">{mode === "login" ? "Sign in" : "Create account"}</Button>
-              <Button type="button" variant="ghost" onClick={() => setMode(mode === "login" ? "register" : "login")}>
-                {mode === "login" ? "No account? Register" : "Have an account? Sign in"}
-              </Button>
-              <Button type="button" variant="link" className="justify-start" onClick={() => { window.location.href = "/"; }}>
-                <ArrowLeft /> Back to studio
-              </Button>
-            </form>
+          <CardContent className="flex flex-col gap-2">
+            <Button onClick={() => { window.location.href = "/auth/login?next=/developer"; }}>Sign in</Button>
+            <Button variant="outline" onClick={() => { window.location.href = "/auth/register?next=/developer"; }}>
+              Create account
+            </Button>
+            <Button variant="link" className="justify-start" onClick={() => { window.location.href = "/"; }}>
+              <ArrowLeft /> Back to studio
+            </Button>
           </CardContent>
         </Card>
       </main>
