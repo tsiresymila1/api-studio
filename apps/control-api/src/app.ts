@@ -345,28 +345,30 @@ async function proxyExecute(
   apiId: string,
   body: Record<string, unknown>,
   request: ExecutionRequest,
+  plan: RuntimePlan,
 ): Promise<ExecutionResult | null> {
   const base = runtimeUrl.replace(/\/+$/, "");
-  const candidates = [
-    `${base}/apis/${encodeURIComponent(apiId)}/execute`,
-    `${base}/r${request.path ?? "/"}`,
+  const candidates: Array<{ url: string; payload: unknown }> = [
+    { url: `${base}/apis/${encodeURIComponent(apiId)}/execute`, payload: body },
+    { url: `${base}/r${request.path ?? "/"}`, payload: body },
+    { url: `${base}/execute`, payload: { plan, request } },
   ];
-  for (const url of candidates) {
+  for (const { url, payload } of candidates) {
     try {
       const response = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify(body),
+        body: JSON.stringify(payload),
         signal: AbortSignal.timeout(PROXY_TIMEOUT_MS),
       });
       if (!response.ok) continue;
-      const payload = await readResponsePayload(response);
-      if (isExecutionResult(payload)) return payload;
+      const resultPayload = await readResponsePayload(response);
+      if (isExecutionResult(resultPayload)) return resultPayload;
       if (url.includes("/r/")) {
         return {
           status: response.status,
           headers: Object.fromEntries(response.headers.entries()),
-          body: payload,
+          body: resultPayload,
           steps: {},
           events: [],
         };
@@ -1176,6 +1178,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
 
     let status = 500;
     let errorCode: string | null = "EXECUTION_ERROR";
+    let runtime = "local";
     let endpointId: string | undefined =
       typeof body.endpointId === "string" && body.endpointId !== ""
         ? body.endpointId
@@ -1252,10 +1255,17 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       method = request.method;
       path = telemetryPath(request.path) ?? undefined;
 
-      const runtimeUrl = options.runtimeUrl ?? process.env.RUNTIME_URL;
+      runtime = apiRecord.definition.runtime ?? "local";
+      const runtimeUrl =
+        options.runtimeUrl ??
+        (runtime === "rust"
+          ? process.env.RUST_RUNTIME_URL ?? "http://localhost:8788"
+          : runtime === "elixir"
+            ? process.env.ELIXIR_RUNTIME_URL ?? "http://localhost:8789"
+            : process.env.RUNTIME_URL);
       let result: ExecutionResult | null = null;
-      if (runtimeUrl) {
-        result = await proxyExecute(runtimeUrl, id, body, request);
+      if ((runtime !== "local" || options.runtimeUrl) && runtimeUrl) {
+        result = await proxyExecute(runtimeUrl, id, body, request, plan);
       }
       result ??= await executePlan(plan, request, {
         database: createDatabaseHandler(store, apiRecord.workspace_id ?? null),
@@ -1428,6 +1438,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
 
     const headers = new Headers(response.headers);
     headers.set("x-request-id", requestId);
+    headers.set("x-api-studio-runtime", runtime);
     if (/\bgzip\b/i.test(c.req.header("accept-encoding") ?? "")) {
       const text = await response.clone().text();
       if (text.length > 1024) {
@@ -1453,7 +1464,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
   app.get("/runtime/plans", (c) => c.json(store.listPlanDescriptors()));
 
   app.get("/runtime/plans/:id", (c) => {
-    const plan: RuntimePlan | null = store.getPublishedPlan(c.req.param("id"));
+    const plan: RuntimePlan | null = store.getPlanById(c.req.param("id"));
     return plan ? c.json(plan) : jsonError(c, 404, "Plan not found.");
   });
 

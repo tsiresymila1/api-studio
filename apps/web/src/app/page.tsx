@@ -45,6 +45,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Separator } from "@/components/ui/separator";
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ModeToggle } from "../components/mode-toggle";
 import { AccessSection } from "../components/AccessSection";
 import { AccountSection } from "../components/AccountSection";
@@ -581,6 +582,24 @@ export default function StudioPage() {
           </div>
           <div className="admin-top-actions">
             <Badge variant="secondary">{environment}</Badge>
+            <Select
+              value={api?.runtime ?? "local"}
+              onValueChange={(value) => {
+                if (!api) return;
+                void saveApi({ ...api, runtime: value as "local" | "rust" | "elixir" });
+              }}
+            >
+              <SelectTrigger className="h-8 w-28" aria-label="Execution runtime">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  <SelectItem value="local">Local</SelectItem>
+                  <SelectItem value="rust">Rust</SelectItem>
+                  <SelectItem value="elixir">Elixir</SelectItem>
+                </SelectGroup>
+              </SelectContent>
+            </Select>
             <Separator orientation="vertical" className="h-5" />
             <Button size="sm" onClick={() => setRightTab("test")}>
               <CirclePlay data-icon="inline-start" /> Test

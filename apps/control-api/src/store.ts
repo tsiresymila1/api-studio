@@ -1267,6 +1267,13 @@ export class Store {
    * Looks up a published plan by plan id or, as a convenience, an API id
    * (returning the active/last published plan for that API).
    */
+  getPlanById(id: string): RuntimePlan | null {
+    const row = this.db
+      .prepare("SELECT plan_json FROM api_versions WHERE plan_id = ? AND retired = 0 ORDER BY published_at DESC LIMIT 1")
+      .get(id) as { plan_json: string } | undefined;
+    return row ? (JSON.parse(row.plan_json) as RuntimePlan) : null;
+  }
+
   getPublishedPlan(id: string): RuntimePlan | null {
     // A known snapshot is served by plan id (even when superseded), unless it
     // was retired. Explicitly re-activating a retired row makes it servable.

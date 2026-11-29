@@ -12,12 +12,16 @@ export type {
 
 export type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+export type RuntimeKind = "local" | "rust" | "elixir";
+
 export interface ApiDefinition {
   id: string;
   name: string;
   version: string;
   basePath: string;
   endpoints: EndpointDefinition[];
+  /** Execution runtime; "local" uses the in-process TypeScript executor. */
+  runtime?: RuntimeKind;
 }
 
 export interface EndpointDefinition {
