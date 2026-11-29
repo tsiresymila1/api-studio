@@ -192,6 +192,15 @@ export default function StudioPage() {
 
   useEffect(() => {
     const path = window.location.pathname;
+    const wsMatch = path.match(/^\/ws\/([^/]+)\/project\/([^/]+)(?:\/([^/]+))?/);
+    if (wsMatch) {
+      setWorkspaceId(wsMatch[1]!);
+      setProjectId(wsMatch[2]!);
+      if (wsMatch[3] && SECTIONS.some((item) => item.id === wsMatch[3])) {
+        setSection(wsMatch[3] as Section);
+      }
+      return;
+    }
     const match = path.match(/^\/workspace\/project\/([^/]+)(?:\/([^/]+))?/);
     if (match) {
       setProjectId(match[1]!);
@@ -213,13 +222,17 @@ export default function StudioPage() {
 
   useEffect(() => {
     const path = window.location.pathname;
-    const match = path.match(/^\/workspace\/project\/([^/]+)\/([^/]+)/);
-    if (match && match[2] === section) return;
-    const next = projectId
-      ? `/workspace/project/${projectId}/${section}`
-      : `/?page=${section}`;
+    const wsMatch = path.match(/^\/ws\/([^/]+)\/project\/([^/]+)\/([^/]+)/);
+    if (wsMatch && wsMatch[3] === section && wsMatch[2] === projectId) return;
+    const oldMatch = path.match(/^\/workspace\/project\/([^/]+)\/([^/]+)/);
+    if (oldMatch && oldMatch[2] === section && oldMatch[1] === projectId && !workspaceId) return;
+    const next = workspaceId && projectId
+      ? `/ws/${workspaceId}/project/${projectId}/${section}`
+      : projectId
+        ? `/workspace/project/${projectId}/${section}`
+        : `/?page=${section}`;
     window.history.replaceState(null, "", next);
-  }, [section, projectId]);
+  }, [section, projectId, workspaceId]);
 
   useEffect(() => {
     if (!projectId) return;
