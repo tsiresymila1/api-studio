@@ -347,6 +347,7 @@ function buildResponses(endpoint: EndpointDefinition): Record<string, OpenApiRes
 function buildOperation(endpoint: EndpointDefinition): OpenApiOperation {
   const operation: OpenApiOperation = {
     operationId: endpoint.operationId ?? endpoint.id,
+    responses: {},
   };
 
   const summary = endpoint.summary ?? endpoint.name;
@@ -459,6 +460,7 @@ export function generateOpenApi(
   const document: OpenApiDocument = {
     openapi: "3.1.0",
     info: buildInfo(api, options),
+    paths: {},
   };
 
   if (options.servers !== undefined) document.servers = buildServers(options.servers);

@@ -11,7 +11,7 @@ pnpm install
 pnpm -r test
 pnpm -r typecheck
 cargo test --manifest-path services/runtime-rust/Cargo.toml
-mix test --cd services/realtime
+cd runtimes/elixir && mix test
 ```
 
 ## Parcours de validation

@@ -1,0 +1,61 @@
+{
+  "name": "validation-failure-422",
+  "plan": {
+    "id": "plan-demo-1.0.0",
+    "apiId": "demo",
+    "endpointId": "hello",
+    "version": "1.0.0",
+    "method": "POST",
+    "path": "/hello",
+    "steps": [
+      {
+        "id": "trigger",
+        "type": "http-trigger",
+        "config": { "method": "POST", "path": "/hello" },
+        "next": "validate"
+      },
+      {
+        "id": "validate",
+        "type": "validate",
+        "config": { "rules": [{ "field": "name", "required": true, "type": "string" }] },
+        "next": "transform"
+      },
+      {
+        "id": "transform",
+        "type": "transform",
+        "config": { "mapping": { "greeting": "Hello {{body.name}}" } },
+        "next": "response"
+      },
+      {
+        "id": "response",
+        "type": "http-response",
+        "config": {
+          "status": 200,
+          "headers": { "content-type": "application/json" },
+          "bodyTemplate": "{{steps.transform.output}}"
+        },
+        "next": null
+      }
+    ],
+    "datasets": {}
+  },
+  "request": {
+    "method": "POST",
+    "path": "/hello",
+    "headers": { "content-type": "application/json" },
+    "body": {}
+  },
+  "expected": {
+    "status": 422,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "error": {
+        "code": "VALIDATION_FAILED",
+        "message": "Request validation failed",
+        "issues": [
+          { "field": "name", "code": "required", "message": "name is required" }
+        ]
+      }
+    }
+  }
+}

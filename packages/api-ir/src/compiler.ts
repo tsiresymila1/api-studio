@@ -32,6 +32,9 @@ export interface CompileIds {
   apiId?: string;
   endpointId?: string;
   version?: string;
+  /** Endpoint route wins over a stale trigger-node config. */
+  method?: string;
+  path?: string;
 }
 
 export interface CompileResult {
@@ -179,6 +182,8 @@ export function compileWorkflow(
   orderRemaining(remainingIds, edges, ordered);
 
   const position = new Map(ordered.map((id, index) => [id, index]));
+  const routeMethod = ids.method ?? (trigger.config?.method as string | undefined) ?? "GET";
+  const routePath = ids.path ?? (trigger.config?.path as string | undefined) ?? "/";
   const steps: RuntimeStep[] = ordered.map((id) => {
     const node = byId.get(id)!;
     const successor = chosen.get(id) ?? null;
@@ -190,7 +195,10 @@ export function compileWorkflow(
     return {
       id: node.id,
       type: node.type,
-      config: { ...(node.config ?? {}) },
+      config:
+        node.id === trigger.id
+          ? { ...(node.config ?? {}), method: routeMethod, path: routePath }
+          : { ...(node.config ?? {}) },
       next,
     };
   });
@@ -213,8 +221,8 @@ export function compileWorkflow(
     apiId,
     endpointId,
     version,
-    method: trigger.config?.method as string,
-    path: trigger.config?.path as string,
+    method: routeMethod,
+    path: routePath,
     steps,
     datasets,
   };

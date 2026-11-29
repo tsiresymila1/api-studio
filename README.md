@@ -1,46 +1,64 @@
-# API Studio — boilerplate
+# API Studio
 
-A starter for a visual API/workflow builder. The frontend uses Next.js, React Flow and a shared `api-ir` package.
+Plateforme visuelle de développement d'API : concevoir, tester, publier, exposer, documenter et superviser des API depuis un seul environnement. Le cahier des charges complet est dans [FULL_GOAL.md](FULL_GOAL.md).
 
-## Included
+## État d'avancement
 
-- Next.js App Router application (`apps/studio`)
-- Visual workflow canvas with draggable nodes and connectable edges
-- Node palette and basic draft status
-- Shared API Intermediate Representation (IR) types
-- Basic graph validation function
+| Module | Emplacement | État |
+|---|---|---|
+| API-IR (registre, validation, compilation, exécution TS) | `packages/api-ir` | livré |
+| Moteur + contrats de nœuds, fixtures de conformité | `packages/runtime-conformance` | livré (fixtures) |
+| Générateurs OpenAPI et SDK (TS, Python, PHP, Dart) | `packages/openapi-generator`, `packages/sdk-generator` | livrés |
+| Contrat de nœuds extensible et moteur de workflow | `packages/node-contracts`, `packages/workflow-core` | livrés |
+| Intégrations (variables chiffrées, OAuth, HTTP, base, Redis, RabbitMQ) | `apps/control-api`, section Access | livrées |
+| Control-plane (auth, workspaces, projets, environnements, API, versions, audit) | `apps/control-api` | livré |
+| Éditeur visuel (Next.js + React Flow) | `apps/web` | en cours |
+| Runtime HTTP Rust | `runtimes/rust` | livré |
+| Runtime Elixir / OTP | `runtimes/elixir` | en cours |
+| Observabilité (dashboard), documentation interactive/portail consommateur | — | roadmap phases 7-8 |
 
-## Requirements
+Détails : [docs/ROADMAP.md](docs/ROADMAP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-- Node.js 20+
-- pnpm 9 or newer
-
-## Run locally
+## Démarrage local
 
 ```bash
 pnpm install
-pnpm dev
+pnpm seed                  # crée seed@example.com / password123, un workspace, un projet et l'API demo
+pnpm dev                   # éditeur sur http://localhost:3000
+pnpm dev:control-api       # control-plane sur http://localhost:8787
+cargo run --manifest-path runtimes/rust/Cargo.toml -- --port 8788
 ```
 
-Open http://localhost:3000.
+Le runtime Rust peut charger les plans depuis le control-plane (`CONTROL_PLANE_URL`) ou depuis un fichier (`--plan <chemin>`). Le service Elixir écoute sur 8789.
 
-## Workspace structure
+`docker compose up --build` démarre l'ensemble (PostgreSQL, control-plane, web et les deux runtimes). Le stockage applicatif utilise actuellement SQLite en local ; PostgreSQL est prévu pour la production.
 
-```text
-apps/
-  studio/          # Next.js visual editor
-packages/
-  api-ir/          # shared API/workflow model and validation
+## Tests
+
+```bash
+pnpm test
+pnpm --filter web typecheck && pnpm --filter web build
+cargo test --manifest-path runtimes/rust/Cargo.toml
+cd runtimes/elixir && mix test
 ```
 
-## Current limitations
+Les tests n'utilisent aucun service externe. Les deux runtimes partagent les fixtures de `packages/runtime-conformance`.
 
-This is the editor starter, not a complete API execution platform yet. Test API and Publish are UI placeholders. Next implementation steps:
+## Parcours MVP
 
-1. Add typed node registry and node configuration panels.
-2. Persist workflows to a control-plane API (Hono + PostgreSQL, for example).
-3. Add validation for ports, required nodes, cycles and node-specific configuration.
-4. Compile the canonical IR into a runtime format.
-5. Implement the Rust HTTP runtime; add Elixir later for realtime/event-driven workloads.
+1. Se connecter (ou `pnpm seed` pour le compte de démonstration).
+2. Sélectionner un workspace et un projet.
+3. Créer une API et un endpoint (méthode, chemin, schémas).
+4. Construire le workflow visuel avec les nœuds du registre.
+5. Tester l'endpoint : statut, en-têtes, corps et trace par nœud.
+6. Publier une version immuable dans un environnement.
+7. Appeler l'endpoint publié via le runtime Rust.
+8. Consulter les événements, les versions et la documentation OpenAPI.
 
-The IR package is intentionally runtime-neutral so the visual editor does not depend on Rust or Elixir implementation details.
+## Limites connues
+
+- Le stockage est SQLite local (migration PostgreSQL à faire pour la production).
+- Les tokens d'API sont conservés côté navigateur (`localStorage`) pour la démo ; une session httpOnly est prévue.
+- Les environnements sont stockés sous forme JSON, pas encore chiffrés au repos.
+- Le générateur de SDK ne développe pas les `$ref` ni les modèles typés.
+- Le catalogue de nœuds couvre les opérations coeur ; les connecteurs avancés et le marketplace sont des non-objectifs MVP.

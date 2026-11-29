@@ -119,6 +119,18 @@ function validateNodeConfig(node: WorkflowNode, issues: ValidationIssue[]): void
     ) {
       report("operation", "operation must be one of find, findOne, insert.");
     }
+    const connectionId = config.connectionId;
+    const sql = config.sql;
+    if (connectionId !== undefined && typeof connectionId !== "string") {
+      report("connectionId", "connectionId must be a string.");
+    } else if (typeof connectionId === "string" && connectionId.trim() !== "") {
+      if (typeof sql !== "string" || sql.trim() === "") {
+        report("sql", "sql is required when connectionId is set.");
+      }
+      if (config.params !== undefined && !Array.isArray(config.params)) {
+        report("params", "params must be an array.");
+      }
+    }
   }
 
   if (node.type === "validate") {

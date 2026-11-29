@@ -4,10 +4,14 @@
   "version": "0.1.0",
   "packageManager": "pnpm@10.0.0",
   "scripts": {
-    "dev": "pnpm --filter studio dev",
-    "build": "pnpm --filter studio build",
-    "lint": "pnpm --filter studio lint",
-    "typecheck": "pnpm --filter studio typecheck",
-    "test": "pnpm -r --if-present test"
+    "dev": "pnpm --filter web dev",
+    "dev:control-api": "pnpm --filter control-api dev",
+    "build": "pnpm --filter web build",
+    "lint": "pnpm --filter web lint",
+    "typecheck": "pnpm --filter web typecheck",
+    "test": "pnpm -r --if-present test",
+    "test:control-api": "pnpm --filter control-api test",
+    "seed": "pnpm --filter control-api seed",
+    "test:cargo": "cargo test --manifest-path runtimes/rust/Cargo.toml"
   }
 }

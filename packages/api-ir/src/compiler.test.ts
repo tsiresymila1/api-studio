@@ -292,3 +292,24 @@ test("invalid workflows produce no partial plan", () => {
     assert.ok(result.issues.length > 0, name);
   }
 });
+
+test("explicit endpoint route overrides a stale trigger config", () => {
+  const workflow = {
+    nodes: [
+      node("trigger", "http-trigger", { method: "POST", path: "/old" }),
+      node("response", "http-response", { status: 200, bodyTemplate: "ok" }),
+    ],
+    edges: [edge("e1", "trigger", "response", "next", "in")],
+  };
+  const result = compileWorkflow(workflow, {
+    apiId: "demo",
+    endpointId: "hello2",
+    version: "1.0.0",
+    method: "POST",
+    path: "/hello2",
+  });
+  assert.ok(result.plan);
+  assert.equal(result.plan.method, "POST");
+  assert.equal(result.plan.path, "/hello2");
+  assert.deepEqual(result.plan.steps[0].config, { method: "POST", path: "/hello2" });
+});

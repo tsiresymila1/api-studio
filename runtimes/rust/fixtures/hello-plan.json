@@ -1,0 +1,37 @@
+{
+  "id": "plan-hello-1.0.0",
+  "apiId": "api-hello",
+  "endpointId": "endpoint-hello",
+  "version": "1.0.0",
+  "method": "POST",
+  "path": "/hello",
+  "steps": [
+    {
+      "id": "trigger",
+      "type": "http-trigger",
+      "config": { "method": "POST", "path": "/hello" },
+      "next": "validate"
+    },
+    {
+      "id": "validate",
+      "type": "validate",
+      "config": {
+        "rules": [{ "field": "name", "required": true, "type": "string" }]
+      },
+      "next": "transform"
+    },
+    {
+      "id": "transform",
+      "type": "transform",
+      "config": { "mapping": { "greeting": "Hello {{body.name}}" } },
+      "next": "response"
+    },
+    {
+      "id": "response",
+      "type": "http-response",
+      "config": { "status": 200, "bodyTemplate": "{{steps.transform.output}}" },
+      "next": null
+    }
+  ],
+  "datasets": {}
+}

@@ -33,7 +33,7 @@ const EXPECTED_DEFAULTS: Record<WorkflowNodeType, Record<string, unknown>> = {
   "http-trigger": { method: "GET", path: "/" },
   validate: { rules: [] },
   transform: { mapping: {} },
-  "database-query": { table: "", operation: "find", filter: {}, data: {} },
+  "database-query": { connectionId: "", sql: "", params: [], table: "", operation: "find", filter: {}, data: {} },
   "http-request": { method: "GET", url: "", headers: {}, bodyTemplate: "" },
   "http-response": { status: 200, bodyTemplate: "" },
 };

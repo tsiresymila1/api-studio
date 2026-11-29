@@ -1,0 +1,19 @@
+{
+  "name": "control-api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "src/app.ts",
+  "scripts": {
+    "dev": "node --watch src/index.ts",
+    "start": "node src/index.ts",
+    "test": "node --test src/*.test.ts",
+    "seed": "node src/seed.ts"
+  },
+  "dependencies": {
+    "api-ir": "workspace:*",
+    "hono": "^4.7.0",
+    "mysql2": "^3.24.6",
+    "pg": "^8.23.1"
+  }
+}

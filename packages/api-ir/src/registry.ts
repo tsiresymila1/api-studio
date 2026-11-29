@@ -13,6 +13,7 @@ export interface ConfigField {
   type: ConfigFieldType;
   required: boolean;
   default: unknown;
+  description?: string;
 }
 
 export type PortDirection = "in" | "out";
@@ -64,9 +65,12 @@ export const NODE_REGISTRY: Record<WorkflowNodeType, NodeDefinition> = {
     description: "Reads or writes the node's dataset and emits an empty branch when no row is returned.",
     inputs: ["in"],
     outputs: ["next", "empty"],
-    defaultConfig: { table: "", operation: "find", filter: {}, data: {} },
+    defaultConfig: { connectionId: "", sql: "", params: [], table: "", operation: "find", filter: {}, data: {} },
     configFields: [
-      { name: "table", type: "string", required: true, default: "" },
+      { name: "connectionId", type: "string", required: false, default: "", description: "Database connection id. Leave empty to use the in-memory dataset." },
+      { name: "sql", type: "string", required: false, default: "", description: "SQL statement with ? placeholders, used with a connection." },
+      { name: "params", type: "array", required: false, default: [], description: "Values bound to the ? placeholders." },
+      { name: "table", type: "string", required: false, default: "" },
       { name: "operation", type: "string", required: true, default: "find" },
       { name: "filter", type: "object", required: false, default: {} },
       { name: "data", type: "object", required: false, default: {} },

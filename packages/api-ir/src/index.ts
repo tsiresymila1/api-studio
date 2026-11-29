@@ -26,6 +26,8 @@ export interface EndpointDefinition {
   method: HttpMethod;
   path: string;
   workflow: WorkflowDefinition;
+  /** Consumer scopes required to execute this endpoint (empty = public to key holders). */
+  scopes?: string[];
 }
 
 export interface WorkflowDefinition {
@@ -77,6 +79,9 @@ export {
 
 export { executePlan } from "./executor.ts";
 export type {
+  DatabaseQueryHandler,
+  DatabaseQueryRequest,
+  DatabaseQueryResult,
   ExecutionOptions,
   ExecutionRequest,
   ExecutionResult,

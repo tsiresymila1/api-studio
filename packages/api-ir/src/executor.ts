@@ -19,9 +19,27 @@ export interface ExecutionResult {
   events: Array<{ type: string; nodeId: string; at?: string }>;
 }
 
+export interface DatabaseQueryRequest {
+  connectionId: string;
+  sql: string;
+  params?: unknown[];
+}
+
+export interface DatabaseQueryResult {
+  rows: unknown[];
+  changes?: number;
+  lastInsertRowid?: unknown;
+}
+
+export type DatabaseQueryHandler = (
+  request: DatabaseQueryRequest,
+) => Promise<DatabaseQueryResult>;
+
 export interface ExecutionOptions {
   /** Injection point for tests; otherwise the ambient `fetch` is used. */
   fetchImpl?: typeof fetch;
+  /** Server-side handler for real database-query nodes. Secrets never leave the control plane. */
+  database?: DatabaseQueryHandler;
 }
 
 interface StepError {
@@ -367,8 +385,82 @@ function matchesType(value: unknown, type: string): boolean {
 }
 
 /** Applies `[{ field, required?, type?, minLength?, pattern? }]` to the request body. */
+
+/** Small dependency-free JSON Schema subset used by the validate node. */
+function validateJsonSchema(
+  value: unknown,
+  schema: Record<string, unknown>,
+  path = "body",
+): Array<{ field: string; code: string; message: string }> {
+  const issues: Array<{ field: string; code: string; message: string }> = [];
+  const push = (code: string, message: string) => issues.push({ field: path || "body", code, message });
+  if (typeof schema.type === "string" && !matchesType(value, schema.type)) {
+    push("type", `${path || "body"} must be a ${schema.type}`);
+    return issues;
+  }
+  if (Array.isArray(schema.enum) && !schema.enum.some((entry) => JSON.stringify(entry) === JSON.stringify(value))) {
+    push("enum", `${path || "body"} is not an allowed value`);
+  }
+  if (typeof schema.minLength === "number" && typeof value === "string" && value.length < schema.minLength) {
+    push("minLength", `${path || "body"} is too short`);
+  }
+  if (typeof schema.maxLength === "number" && typeof value === "string" && value.length > schema.maxLength) {
+    push("maxLength", `${path || "body"} is too long`);
+  }
+  if (typeof schema.pattern === "string" && typeof value === "string") {
+    try {
+      if (!new RegExp(schema.pattern).test(value)) push("pattern", `${path || "body"} does not match ${schema.pattern}`);
+    } catch {
+      push("invalidPattern", `${path || "body"} has an invalid pattern`);
+    }
+  }
+  if (typeof schema.minimum === "number" && typeof value === "number" && value < schema.minimum) {
+    push("minimum", `${path || "body"} is below the minimum`);
+  }
+  if (typeof schema.maximum === "number" && typeof value === "number" && value > schema.maximum) {
+    push("maximum", `${path || "body"} is above the maximum`);
+  }
+  if (isRecord(value)) {
+    for (const field of Array.isArray(schema.required) ? schema.required : []) {
+      if (typeof field !== "string") continue;
+      if (value[field] === undefined || value[field] === null) {
+        push("required", `${field} is required`);
+      }
+    }
+    const properties = isRecord(schema.properties) ? schema.properties : {};
+    for (const [field, child] of Object.entries(properties)) {
+      if (isRecord(child) && value[field] !== undefined) {
+        issues.push(...validateJsonSchema(value[field], child, path ? `${path}.${field}` : field));
+      }
+    }
+  }
+  if (Array.isArray(value) && isRecord(schema.items)) {
+    value.forEach((item, index) => {
+      issues.push(...validateJsonSchema(item, schema.items as Record<string, unknown>, `${path}[${index}]`));
+    });
+  }
+  return issues;
+}
+
 function runValidate(step: RuntimeStep, ctx: ExecutionContext): void {
   const config = step.config ?? {};
+  if (isRecord(config.schema)) {
+    const source = typeof config.source === "string" ? config.source : "body";
+    const value = source === "params" ? ctx.params : source === "headers" ? ctx.headers : ctx.body;
+    const schemaIssues = validateJsonSchema(value, config.schema);
+    if (schemaIssues.length > 0) {
+      const error: StepError = {
+        code: "SCHEMA_VALIDATION_FAILED",
+        message: "Request does not match the JSON schema",
+        issues: schemaIssues,
+      };
+      storeError(ctx, step, error);
+      stopWith(ctx, 422, error);
+      return;
+    }
+    storeOutput(ctx, step, cloneValue(value));
+    return;
+  }
   const rules = Array.isArray(config.rules) ? config.rules : [];
   const issues: Array<{ field: string; code: string; message: string }> = [];
 
@@ -427,8 +519,53 @@ function runTransform(step: RuntimeStep, ctx: ExecutionContext): void {
   storeOutput(ctx, step, evaluateTemplate(mapping, ctx));
 }
 
-function runDatabaseQuery(step: RuntimeStep, ctx: ExecutionContext): void {
+async function runDatabaseQuery(
+  step: RuntimeStep,
+  ctx: ExecutionContext,
+  options: ExecutionOptions,
+): Promise<void> {
   const config = step.config ?? {};
+  const connectionId =
+    typeof config.connectionId === "string" ? config.connectionId.trim() : "";
+  if (connectionId) {
+    if (!options.database) {
+      const error: StepError = {
+        code: "DATABASE_UNAVAILABLE",
+        message: "No database connection is available in this runtime.",
+      };
+      storeError(ctx, step, error);
+      stopWith(ctx, 500, error);
+      return;
+    }
+    const sql = typeof config.sql === "string" ? config.sql.trim() : "";
+    if (!sql) {
+      const error: StepError = {
+        code: "DATABASE_INVALID_QUERY",
+        message: "A SQL statement is required when a connection is selected.",
+      };
+      storeError(ctx, step, error);
+      stopWith(ctx, 422, error);
+      return;
+    }
+    const evaluated = evaluateTemplate(config.params ?? [], ctx);
+    const params = Array.isArray(evaluated) ? evaluated : [];
+    try {
+      const result = await options.database({ connectionId, sql, params });
+      storeOutput(ctx, step, {
+        rows: result.rows,
+        ...(result.changes === undefined ? {} : { changes: result.changes }),
+        ...(result.lastInsertRowid === undefined ? {} : { lastInsertRowid: result.lastInsertRowid }),
+      });
+    } catch (error) {
+      const failure: StepError = {
+        code: "DATABASE_ERROR",
+        message: error instanceof Error ? error.message : "Database query failed.",
+      };
+      storeError(ctx, step, failure);
+      stopWith(ctx, 502, failure);
+    }
+    return;
+  }
   const table = typeof config.table === "string" ? config.table : "";
   const operation = typeof config.operation === "string" ? config.operation.toLowerCase() : "find";
   if (!Array.isArray(ctx.datasets[table])) ctx.datasets[table] = [];
@@ -608,7 +745,7 @@ async function runStep(
       runTransform(step, ctx);
       return;
     case "database-query":
-      runDatabaseQuery(step, ctx);
+      await runDatabaseQuery(step, ctx, options);
       return;
     case "http-request":
       await runHttpRequest(step, ctx, options);

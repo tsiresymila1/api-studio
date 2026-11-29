@@ -1,0 +1,16 @@
+[package]
+name = "runtime-rust"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+axum = "0.8"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "sync"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tower = { version = "0.5", features = ["util"] }
+bytes = "1"
+# `regex` backs validation `pattern` rules; `futures-util` builds the SSE stream.
+regex = { version = "1", default-features = false, features = ["std", "unicode"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }

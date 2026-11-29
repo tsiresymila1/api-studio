@@ -1,0 +1,62 @@
+{
+  "name": "database-find-embedded-dataset",
+  "plan": {
+    "id": "plan-users-1.0.0",
+    "apiId": "users",
+    "endpointId": "list-active-users",
+    "version": "1.0.0",
+    "method": "POST",
+    "path": "/users",
+    "steps": [
+      {
+        "id": "trigger",
+        "type": "http-trigger",
+        "config": { "method": "POST", "path": "/users" },
+        "next": "db"
+      },
+      {
+        "id": "db",
+        "type": "database-query",
+        "config": {
+          "table": "users",
+          "operation": "find",
+          "filter": { "active": true },
+          "data": {
+            "users": [
+              { "id": 1, "name": "Ada", "active": true },
+              { "id": 2, "name": "Grace", "active": false }
+            ]
+          }
+        },
+        "next": "response"
+      },
+      {
+        "id": "response",
+        "type": "http-response",
+        "config": {
+          "status": 200,
+          "headers": { "content-type": "application/json" },
+          "bodyTemplate": "{{steps.db.output}}"
+        },
+        "next": null
+      }
+    ],
+    "datasets": {
+      "users": [
+        { "id": 1, "name": "Ada", "active": true },
+        { "id": 2, "name": "Grace", "active": false }
+      ]
+    }
+  },
+  "request": {
+    "method": "POST",
+    "path": "/users",
+    "headers": { "content-type": "application/json" },
+    "body": {}
+  },
+  "expected": {
+    "status": 200,
+    "headers": { "content-type": "application/json" },
+    "body": [{ "id": 1, "name": "Ada", "active": true }]
+  }
+}

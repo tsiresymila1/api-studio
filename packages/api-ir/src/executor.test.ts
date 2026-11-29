@@ -370,6 +370,36 @@ test("database-query supports find, findOne, insert and templated filters withou
   );
 });
 
+test("database-query delegates real SQL to the injected database handler", async () => {
+  const plan = makePlan([
+    step("trigger", "http-trigger", {}, "query"),
+    step("query", "database-query", {
+      connectionId: "primary",
+      sql: "SELECT * FROM users WHERE name = ?",
+      params: ["{{body.name}}"],
+    }, "response"),
+    step("response", "http-response", { status: 200, bodyTemplate: "{{steps.query.output.rows}}" }),
+  ]);
+  let received: unknown = null;
+  const result = await executePlan(
+    plan,
+    { body: { name: "Ada" } },
+    {
+      database: async (request) => {
+        received = request;
+        return { rows: [{ id: 1, name: "Ada" }], changes: 0 };
+      },
+    },
+  );
+  assert.equal(result.status, 200);
+  assert.deepEqual(received, {
+    connectionId: "primary",
+    sql: "SELECT * FROM users WHERE name = ?",
+    params: ["Ada"],
+  });
+  assert.deepEqual(result.body, [{ id: 1, name: "Ada" }]);
+});
+
 test("http-request reports network failures and upstream error statuses as structured results", async () => {
   const server = await startServer((_req, res) => {
     res.writeHead(500, { "content-type": "application/json" });
@@ -469,4 +499,23 @@ test("never throws: malformed steps and rules become structured errors", async (
   assert.equal(empty.status, 200);
   assert.deepEqual(empty.body, null);
   assert.deepEqual(empty.events, []);
+});
+
+test("validate node enforces a JSON schema on the request body", async () => {
+  const plan = makePlan([
+    step("trigger", "http-trigger", {}, "validate"),
+    step("validate", "validate", {
+      schema: {
+        type: "object",
+        required: ["name"],
+        properties: { name: { type: "string", minLength: 2 }, age: { type: "integer", minimum: 0 } },
+      },
+    }, "response"),
+    step("response", "http-response", { status: 200, bodyTemplate: "{{steps.validate.output}}" }),
+  ]);
+  const ok = await executePlan(plan, { body: { name: "Ada", age: 1 } });
+  assert.equal(ok.status, 200);
+  const bad = await executePlan(plan, { body: { name: "A", age: -1 } });
+  assert.equal(bad.status, 422);
+  assert.equal((bad.steps.validate as { error?: { code?: string } }).error?.code, "SCHEMA_VALIDATION_FAILED");
 });

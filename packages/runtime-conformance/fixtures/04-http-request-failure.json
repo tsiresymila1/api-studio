@@ -1,0 +1,58 @@
+{
+  "name": "http-request-failure-502",
+  "plan": {
+    "id": "plan-proxy-1.0.0",
+    "apiId": "proxy",
+    "endpointId": "fetch-upstream",
+    "version": "1.0.0",
+    "method": "POST",
+    "path": "/proxy",
+    "steps": [
+      {
+        "id": "trigger",
+        "type": "http-trigger",
+        "config": { "method": "POST", "path": "/proxy" },
+        "next": "call"
+      },
+      {
+        "id": "call",
+        "type": "http-request",
+        "config": {
+          "method": "GET",
+          "url": "not-a-url",
+          "headers": {},
+          "bodyTemplate": ""
+        },
+        "next": "response"
+      },
+      {
+        "id": "response",
+        "type": "http-response",
+        "config": {
+          "status": 200,
+          "headers": { "content-type": "application/json" },
+          "bodyTemplate": "{{steps.call.output}}"
+        },
+        "next": null
+      }
+    ],
+    "datasets": {}
+  },
+  "request": {
+    "method": "POST",
+    "path": "/proxy",
+    "headers": { "content-type": "application/json" },
+    "body": {}
+  },
+  "expected": {
+    "status": 502,
+    "headers": { "content-type": "application/json" },
+    "body": {
+      "error": {
+        "code": "HTTP_REQUEST_FAILED",
+        "message": "HTTP request to not-a-url failed",
+        "detail": "Failed to parse URL from not-a-url"
+      }
+    }
+  }
+}
