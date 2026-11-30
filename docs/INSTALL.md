@@ -39,9 +39,13 @@ L'archive contient uniquement les sources : ni `node_modules`, ni artefacts comp
 
 ## 3. Installer
 
+Le build du web est en **production** et lit `NEXT_PUBLIC_CONTROL_PLANE_URL` (l'URL publique de l'API, sinon `http://localhost:8787`).
+
 ```bash
-bash scripts/install.sh
+NEXT_PUBLIC_CONTROL_PLANE_URL=https://api-studio-api.miladev.site bash scripts/install.sh
 ```
+
+Si vous accédez au studio depuis une autre machine que le VPS, cette variable doit pointer vers l'URL publique de l'API (sinon le navigateur appellera `localhost:8787`, qui n'existe pas chez l'utilisateur).
 
 Le script :
 1. vérifie les prérequis ;

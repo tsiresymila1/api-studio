@@ -49,7 +49,7 @@ if command -v mix >/dev/null 2>&1 && command -v elixir >/dev/null 2>&1; then
     echo "    WARNING: Elixir $ELIXIR_VER is too old (1.17+ required)."
     echo "             The Elixir runtime will be unavailable until upgraded."
     echo "             Install via mise: curl https://mise.run | sh"
-    echo "             then: mise use -g erlang@26 && mise use -g elixir@1.17"
+    echo "             then: mise install erlang@27 elixir@1.17 && mise use -g erlang@27 elixir@1.17"
   fi
 else
   HAS_ELIXIR=0
@@ -71,6 +71,15 @@ if [ "$HAS_ELIXIR" -eq 1 ]; then
     MIX_ENV=dev mix compile
   )
 fi
+
+echo "==> Building the web interface"
+if [ -n "${NEXT_PUBLIC_CONTROL_PLANE_URL:-}" ]; then
+  echo "    control-plane URL: $NEXT_PUBLIC_CONTROL_PLANE_URL"
+else
+  echo "    NEXT_PUBLIC_CONTROL_PLANE_URL not set: using http://localhost:8787"
+  echo "    (set it to your public API URL before rebuilding for remote access)"
+fi
+(cd apps/web && pnpm build)
 
 mkdir -p data
 

@@ -37,8 +37,14 @@ start_service() {
         CONTROL_PLANE_URL=http://localhost:8787 mix run --no-halt' >"$logfile" 2>&1 &
       ;;
     web)
-      nohup bash -c 'cd "$ROOT/apps/web" && exec env PORT=3002 \
-        node node_modules/next/dist/bin/next dev' >"$logfile" 2>&1 &
+      if [ -f "$ROOT/apps/web/.next/BUILD_ID" ]; then
+        nohup bash -c 'cd "$ROOT/apps/web" && exec env PORT=3002 \
+          node node_modules/next/dist/bin/next start' >"$logfile" 2>&1 &
+      else
+        echo "  web: no production build found, falling back to dev mode (run install.sh first)"
+        nohup bash -c 'cd "$ROOT/apps/web" && exec env PORT=3002 \
+          node node_modules/next/dist/bin/next dev' >"$logfile" 2>&1 &
+      fi
       ;;
   esac
   echo "$!" >"$pidfile"
