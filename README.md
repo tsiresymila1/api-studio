@@ -19,19 +19,23 @@ Plateforme visuelle de développement d'API : concevoir, tester, publier, expose
 
 Détails : [docs/ROADMAP.md](docs/ROADMAP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Démarrage local
+## Démarrage local (sans Docker)
 
 ```bash
-pnpm install
-pnpm seed                  # crée seed@example.com / password123, un workspace, un projet et l'API demo
-pnpm dev                   # éditeur sur http://localhost:3000
-pnpm dev:control-api       # control-plane sur http://localhost:8787
-cargo run --manifest-path runtimes/rust/Cargo.toml -- --port 8788
+bash scripts/install.sh     # dépendances, builds, seed SQLite
+bash scripts/start.sh       # lance les 4 services et attend les health checks
+bash scripts/stop.sh        # arrête les services
 ```
 
-Le runtime Rust peut charger les plans depuis le control-plane (`CONTROL_PLANE_URL`) ou depuis un fichier (`--plan <chemin>`). Le service Elixir écoute sur 8789.
+Procédure complète, prérequis et démarrage manuel : [docs/INSTALL.md](docs/INSTALL.md).
 
-`docker compose up --build` démarre l'ensemble (PostgreSQL, control-plane, web et les deux runtimes). Le stockage applicatif utilise actuellement SQLite en local ; PostgreSQL est prévu pour la production.
+Pour distribuer le projet :
+
+```bash
+bash scripts/package.sh     # -> dist/api-studio-0.1.0.zip
+```
+
+Le ZIP ne contient que les sources. L'éditeur écoute sur `http://localhost:3002`, le control-plane sur `8787`, le runtime Rust sur `8788` et le runtime Elixir sur `8789` (optionnel). Le stockage applicatif est SQLite local.
 
 ## Tests
 

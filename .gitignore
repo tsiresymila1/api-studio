@@ -9,3 +9,7 @@ dist
 .autopilot/
 .autopilot.env
 data/
+
+.logs/
+.pids/
+erl_crash.dump
