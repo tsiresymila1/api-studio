@@ -20,7 +20,7 @@ defmodule RuntimeElixir.MixProject do
 
   defp deps do
     [
-      {:plug_cowboy, "~> 2.7"},
+      {:plug_cowboy, "~> 2.9"},
       {:jason, "~> 1.4"}
     ]
   end
