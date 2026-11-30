@@ -110,7 +110,7 @@ Ne relancez pas `deploy-vps.sh` sur une installation existante : il régénérer
 | CORS bloqué dans le navigateur | `CORS_ORIGIN` incorrect | corriger `/etc/api-studio.env`, `systemctl restart api-studio-control-api` |
 | Admin introuvable | seed non exécuté ou autre base | vérifier `DATABASE_PATH` dans `/etc/api-studio.env` |
 | SSE monitoring coupé | proxy nginx qui bufferise | la config fournie contient `proxy_buffering off` |
-| Elixir absent | `mix` non installé | le service est ignoré ; choisir Local ou Rust |
+| Elixir absent | `mix` non installé | installer Elixir puis `sudo bash scripts/enable-elixir.sh` |
 
 ## 9. Alternative Docker
 

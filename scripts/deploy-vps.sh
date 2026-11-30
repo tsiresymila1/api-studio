@@ -22,7 +22,13 @@ for tool in unzip node pnpm cargo systemctl nginx; do
   command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: '$tool' is required." >&2; exit 1; }
 done
 HAS_ELIXIR=1
-command -v mix >/dev/null 2>&1 || HAS_ELIXIR=0
+if command -v mix >/dev/null 2>&1; then
+  echo "Elixir runtime: included, will be enabled"
+else
+  HAS_ELIXIR=0
+  echo "Elixir runtime: source included, but mix is not installed -> skipped"
+  echo "  Install Elixir 1.14+, then run: sudo bash scripts/enable-elixir.sh"
+fi
 
 ROOT_DIR="/opt/api-studio"
 DATA_DIR="/var/lib/api-studio"
