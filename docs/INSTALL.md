@@ -1,6 +1,6 @@
 # Installation manuelle (sans Docker)
 
-Cette procédure installe API Studio à partir d'une archive ZIP, uniquement avec les outils locaux. Aucun Docker n'est nécessaire.
+Cette procédure installe API Studio à partir d'une archive ZIP, uniquement avec les outils locaux. Si vous préférez Docker, utilisez `docker compose up --build` à la place (voir README).
 
 ## 1. Prérequis
 

@@ -19,7 +19,11 @@ Plateforme visuelle de développement d'API : concevoir, tester, publier, expose
 
 Détails : [docs/ROADMAP.md](docs/ROADMAP.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Démarrage local (sans Docker)
+## Démarrage local
+
+Deux options, au choix.
+
+### Sans Docker (recommandé pour un zip)
 
 ```bash
 bash scripts/install.sh     # dépendances, builds, seed SQLite
@@ -36,6 +40,15 @@ bash scripts/package.sh     # -> dist/api-studio-0.1.0.zip
 ```
 
 Le ZIP ne contient que les sources. L'éditeur écoute sur `http://localhost:3002`, le control-plane sur `8787`, le runtime Rust sur `8788` et le runtime Elixir sur `8789` (optionnel). Le stockage applicatif est SQLite local.
+
+### Avec Docker
+
+```bash
+docker compose up --build
+docker compose down
+```
+
+Le compose démarre PostgreSQL, le control-plane, l'éditeur (`http://localhost:3002`) et les deux runtimes. Le control-plane utilise SQLite local pour l'instant ; PostgreSQL est prévu pour la production.
 
 ## Tests
 
