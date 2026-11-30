@@ -5,7 +5,7 @@ defmodule RuntimeElixir.MixProject do
     [
       app: :runtime_elixir,
       version: "0.1.0",
-      elixir: "~> 1.14",
+      elixir: "~> 1.17",
       start_permanent: Mix.env() == :prod,
       deps: deps()
     ]
@@ -21,8 +21,6 @@ defmodule RuntimeElixir.MixProject do
   defp deps do
     [
       {:plug_cowboy, "~> 2.7"},
-      {:ranch, "2.3.0"},  # Pin: ranch 2.4.0 has syntax error on OTP 24
-      {:plug, "1.19.0"},  # Pin: plug 1.20+ requires Elixir 1.15+
       {:jason, "~> 1.4"}
     ]
   end

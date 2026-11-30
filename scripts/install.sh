@@ -39,7 +39,18 @@ fi
 
 HAS_ELIXIR=1
 if command -v mix >/dev/null 2>&1 && command -v elixir >/dev/null 2>&1; then
-  echo "    Elixir found: $(elixir -v 2>/dev/null | grep -m1 Elixir || true)"
+  ELIXIR_VER="$(elixir -v 2>/dev/null | grep -m1 -oE 'Elixir [0-9]+\.[0-9]+' | awk '{print $2}')"
+  ELIXIR_MAJOR="$(echo "$ELIXIR_VER" | cut -d. -f1)"
+  ELIXIR_MINOR="$(echo "$ELIXIR_VER" | cut -d. -f2)"
+  if [ "$ELIXIR_MAJOR" -ge 1 ] && [ "$ELIXIR_MINOR" -ge 17 ]; then
+    echo "    Elixir found: $ELIXIR_VER"
+  else
+    HAS_ELIXIR=0
+    echo "    WARNING: Elixir $ELIXIR_VER is too old (1.17+ required)."
+    echo "             The Elixir runtime will be unavailable until upgraded."
+    echo "             Install via mise: curl https://mise.run | sh"
+    echo "             then: mise use -g erlang@26 && mise use -g elixir@1.17"
+  fi
 else
   HAS_ELIXIR=0
   echo "    WARNING: Elixir not found. Local and Rust runtimes will work;"
