@@ -13,3 +13,5 @@ data/
 .logs/
 .pids/
 erl_crash.dump
+
+*.tsbuildinfo
