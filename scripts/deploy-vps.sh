@@ -23,6 +23,12 @@ case "$WEB_SERVER" in
   *) echo "ERROR: web server must be nginx, caddy or none." >&2; exit 1 ;;
 esac
 
+if ! command -v cc >/dev/null 2>&1 && command -v apt-get >/dev/null 2>&1; then
+  echo "==> Installing the C compiler required by Rust crates"
+  apt-get update -qq
+  DEBIAN_FRONTEND=noninteractive apt-get install -y -qq build-essential pkg-config libssl-dev
+fi
+
 TOOLS="unzip node pnpm cargo cc systemctl"
 if [ "$WEB_SERVER" = "nginx" ]; then TOOLS="$TOOLS nginx"; fi
 for tool in $TOOLS; do
