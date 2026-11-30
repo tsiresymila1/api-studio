@@ -31,9 +31,14 @@ scp dist/api-studio-0.1.0.zip root@VPS:/tmp/
 
 Sur le VPS :
 
+Avec Caddy déjà installé sur le serveur :
+
 ```bash
-bash scripts/deploy-vps.sh /tmp/api-studio-0.1.0.zip studio.example.com api.example.com
+bash scripts/deploy-vps.sh /tmp/api-studio-0.1.0.zip \
+  api-studio.miladev.site api-studio-api.miladev.site caddy
 ```
+
+Le dernier argument peut être `caddy`, `nginx` ou `none` (par défaut `nginx`).
 
 Le script :
 1. crée l'utilisateur système `api-studio` et `/opt/api-studio` ;
@@ -48,13 +53,43 @@ Le script affiche les identifiants admin à conserver.
 
 ## 4. HTTPS
 
-```bash
-certbot --nginx -d studio.example.com -d api.example.com
+### Avec Caddy (votre cas)
+
+Caddy obtient et renouvelle les certificats automatiquement. Le script écrit les blocs de site dans `/etc/caddy/conf.d/api-studio.caddy` :
+
+```caddyfile
+api-studio-api.miladev.site {
+    reverse_proxy 127.0.0.1:8787 {
+        flush_interval -1
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
+
+api-studio.miladev.site {
+    reverse_proxy 127.0.0.1:3002 {
+        flush_interval -1
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
 ```
 
-Certbot modifie les blocs nginx et configure le renouvellement automatique. Vérifier :
+Si votre Caddyfile principal n’a pas encore d’import, ajoutez cette ligne puis rechargez Caddy :
+
+```caddyfile
+import /etc/caddy/conf.d/*.caddy
+```
 
 ```bash
+caddy validate --config /etc/caddy/Caddyfile
+systemctl reload caddy
+```
+
+`flush_interval -1` est important pour que le flux SSE du monitoring fonctionne sans mise en tampon.
+
+### Avec nginx
+
+```bash
+certbot --nginx -d api-studio.miladev.site -d api-studio-api.miladev.site
 certbot renew --dry-run
 ```
 
@@ -64,8 +99,8 @@ Ouvrir uniquement les ports **80** et **443** dans le firewall (ex. `ufw allow 8
 
 ```bash
 systemctl status api-studio-control-api api-studio-rust api-studio-web
-curl https://api.example.com/health
-curl -I https://studio.example.com
+curl https://api-studio-api.miladev.site/health
+curl -I https://api-studio.miladev.site
 journalctl -u api-studio-control-api -f
 ```
 
@@ -96,7 +131,7 @@ unzip -oq /tmp/api-studio-0.1.1.zip -d /opt/api-studio
 chown -R api-studio:api-studio /opt/api-studio
 sudo -u api-studio pnpm install --frozen-lockfile
 sudo -u api-studio cargo build --release --manifest-path runtimes/rust/Cargo.toml
-sudo -u api-studio env NEXT_PUBLIC_CONTROL_PLANE_URL=https://api.example.com pnpm --filter web build
+sudo -u api-studio env NEXT_PUBLIC_CONTROL_PLANE_URL=https://api-studio-api.miladev.site pnpm --filter web build
 systemctl start api-studio-control-api api-studio-rust api-studio-elixir api-studio-web
 ```
 

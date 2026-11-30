@@ -1,0 +1,17 @@
+# Include this file from your main Caddyfile:
+#   import /etc/caddy/conf.d/*.caddy
+# Caddy will obtain and renew TLS certificates automatically.
+
+__API_DOMAIN__ {
+    reverse_proxy 127.0.0.1:8787 {
+        flush_interval -1
+        header_up X-Forwarded-Proto {scheme}
+    }
+}
+
+__STUDIO_DOMAIN__ {
+    reverse_proxy 127.0.0.1:3002 {
+        flush_interval -1
+        header_up X-Forwarded-Proto {scheme}
+    }
+}

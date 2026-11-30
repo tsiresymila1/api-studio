@@ -1,24 +1,31 @@
 #!/usr/bin/env bash
 # Guided production deployment on a Debian/Ubuntu VPS, without Docker.
-# Usage: sudo bash scripts/deploy-vps.sh <zip> <studio-domain> <api-domain>
+# Usage: sudo bash scripts/deploy-vps.sh <zip> <studio-domain> <api-domain> [nginx|caddy|none]
 set -euo pipefail
 
 ZIP="${1:-}"
 STUDIO_DOMAIN="${2:-}"
 API_DOMAIN="${3:-}"
+WEB_SERVER="${4:-nginx}"
 
 if [ "$EUID" -ne 0 ]; then
   echo "ERROR: run this script as root (sudo bash scripts/deploy-vps.sh ...)" >&2
   exit 1
 fi
 if [ -z "$ZIP" ] || [ -z "$STUDIO_DOMAIN" ] || [ -z "$API_DOMAIN" ]; then
-  echo "Usage: sudo bash scripts/deploy-vps.sh <zip> <studio-domain> <api-domain>" >&2
-  echo "Example: sudo bash scripts/deploy-vps.sh dist/api-studio-0.1.0.zip studio.example.com api.example.com" >&2
+  echo "Usage: sudo bash scripts/deploy-vps.sh <zip> <studio-domain> <api-domain> [nginx|caddy|none]" >&2
+  echo "Example: sudo bash scripts/deploy-vps.sh dist/api-studio-0.1.0.zip studio.example.com api.example.com caddy" >&2
   exit 1
 fi
 [ -f "$ZIP" ] || { echo "ERROR: archive not found: $ZIP" >&2; exit 1; }
+case "$WEB_SERVER" in
+  nginx|caddy|none) ;;
+  *) echo "ERROR: web server must be nginx, caddy or none." >&2; exit 1 ;;
+esac
 
-for tool in unzip node pnpm cargo systemctl nginx; do
+TOOLS="unzip node pnpm cargo systemctl"
+if [ "$WEB_SERVER" = "nginx" ]; then TOOLS="$TOOLS nginx"; fi
+for tool in $TOOLS; do
   command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: '$tool' is required." >&2; exit 1; }
 done
 HAS_ELIXIR=1
@@ -99,12 +106,32 @@ for unit in control-api rust web elixir; do
   systemctl enable --now "api-studio-$unit.service"
 done
 
-echo "==> Configuring nginx"
-sed -e "s/__STUDIO_DOMAIN__/$STUDIO_DOMAIN/g" -e "s/__API_DOMAIN__/$API_DOMAIN/g" \
-  "$ROOT_DIR/deploy/nginx/api-studio.conf" >"/etc/nginx/sites-available/api-studio"
-ln -sf /etc/nginx/sites-available/api-studio /etc/nginx/sites-enabled/api-studio
-nginx -t
-systemctl reload nginx
+case "$WEB_SERVER" in
+  nginx)
+    echo "==> Configuring nginx"
+    sed -e "s/__STUDIO_DOMAIN__/$STUDIO_DOMAIN/g" -e "s/__API_DOMAIN__/$API_DOMAIN/g" \
+      "$ROOT_DIR/deploy/nginx/api-studio.conf" >"/etc/nginx/sites-available/api-studio"
+    ln -sf /etc/nginx/sites-available/api-studio /etc/nginx/sites-enabled/api-studio
+    nginx -t
+    systemctl reload nginx
+    ;;
+  caddy)
+    echo "==> Configuring Caddy"
+    mkdir -p /etc/caddy/conf.d
+    sed -e "s/__STUDIO_DOMAIN__/$STUDIO_DOMAIN/g" -e "s/__API_DOMAIN__/$API_DOMAIN/g" \
+      "$ROOT_DIR/deploy/caddy/Caddyfile.snippet" >"/etc/caddy/conf.d/api-studio.caddy"
+    if grep -q 'conf.d/\*\.caddy' /etc/caddy/Caddyfile 2>/dev/null; then
+      systemctl reload caddy
+      echo "  Caddy reloaded with the new site blocks"
+    else
+      echo "  Add this line to your main Caddyfile, then reload Caddy:"
+      echo "    import /etc/caddy/conf.d/*.caddy"
+    fi
+    ;;
+  none)
+    echo "==> Skipping reverse proxy configuration (WEB_SERVER=none)"
+    ;;
+esac
 
 echo
 echo "Deployment complete."
@@ -115,6 +142,10 @@ echo "  Password: $ADMIN_PASSWORD"
 echo
 echo "Next steps:"
 echo "  1. Point both DNS records to this VPS."
-echo "  2. sudo certbot --nginx -d $STUDIO_DOMAIN -d $API_DOMAIN"
+if [ "$WEB_SERVER" = "nginx" ]; then
+  echo "  2. sudo certbot --nginx -d $STUDIO_DOMAIN -d $API_DOMAIN"
+else
+  echo "  2. Caddy handles TLS automatically once DNS resolves; no certbot needed."
+fi
 echo "  3. Open only ports 80 and 443 in your firewall."
 echo "  4. Check: systemctl status api-studio-control-api api-studio-rust api-studio-web"
