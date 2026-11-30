@@ -723,7 +723,18 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     updated_at: variable.updated_at,
   });
 
-  app.use("*", cors());
+  const corsOrigins = (process.env.CORS_ORIGIN ?? "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+  app.use(
+    "*",
+    cors({
+      origin: corsOrigins.length > 0 ? corsOrigins : "*",
+      allowHeaders: ["authorization", "content-type", "x-api-key"],
+      exposeHeaders: ["x-request-id", "x-api-studio-runtime"],
+    }),
+  );
 
   app.get("/health", (c) => c.json({ ok: true }));
 

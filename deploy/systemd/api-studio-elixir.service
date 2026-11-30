@@ -1,0 +1,22 @@
+[Unit]
+Description=API Studio Elixir runtime
+After=network.target api-studio-control-api.service
+
+[Service]
+Type=simple
+User=api-studio
+Group=api-studio
+WorkingDirectory=/opt/api-studio/runtimes/elixir
+EnvironmentFile=/etc/api-studio.env
+Environment=MIX_ENV=dev
+Environment=PORT=8789
+ExecStart=/usr/bin/env mix run --no-halt
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

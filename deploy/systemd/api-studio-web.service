@@ -1,0 +1,21 @@
+[Unit]
+Description=API Studio web interface
+After=network.target api-studio-control-api.service
+
+[Service]
+Type=simple
+User=api-studio
+Group=api-studio
+WorkingDirectory=/opt/api-studio/apps/web
+EnvironmentFile=/etc/api-studio.env
+Environment=PORT=3002
+ExecStart=/usr/bin/node node_modules/next/dist/bin/next start -p 3002
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

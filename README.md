@@ -31,7 +31,7 @@ bash scripts/start.sh       # lance les 4 services et attend les health checks
 bash scripts/stop.sh        # arrête les services
 ```
 
-Procédure complète, prérequis et démarrage manuel : [docs/INSTALL.md](docs/INSTALL.md).
+Procédure complète, prérequis et démarrage manuel : [docs/INSTALL.md](docs/INSTALL.md). Déploiement VPS : [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 Pour distribuer le projet :
 

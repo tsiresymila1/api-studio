@@ -34,7 +34,9 @@ EXCLUDES=(
   -x '.autopilot/*' \
   -x '.autopilot.env' \
   -x '.env' \
-  -x '.env.*' \
+  -x '.env.local' \
+  -x '.env.production' \
+  -x '.env.development' \
   -x '*.log' \
   -x 'erl_crash.dump' \
   -x '*.zip' \

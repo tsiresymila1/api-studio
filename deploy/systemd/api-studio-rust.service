@@ -1,0 +1,21 @@
+[Unit]
+Description=API Studio Rust runtime
+After=network.target api-studio-control-api.service
+
+[Service]
+Type=simple
+User=api-studio
+Group=api-studio
+WorkingDirectory=/opt/api-studio
+EnvironmentFile=/etc/api-studio.env
+Environment=PORT=8788
+ExecStart=/opt/api-studio/runtimes/rust/target/release/runtime-rust
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
