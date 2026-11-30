@@ -22,6 +22,7 @@ defmodule RuntimeElixir.MixProject do
     [
       {:plug_cowboy, "~> 2.7"},
       {:ranch, "2.3.0"},  # Pin: ranch 2.4.0 has syntax error on OTP 24
+      {:plug, "1.19.0"},  # Pin: plug 1.20+ requires Elixir 1.15+
       {:jason, "~> 1.4"}
     ]
   end
