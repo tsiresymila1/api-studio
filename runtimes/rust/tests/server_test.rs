@@ -131,3 +131,41 @@ async fn events_route_streams_server_sent_events() {
         "text/event-stream"
     );
 }
+
+#[tokio::test]
+async fn inline_execute_works_without_a_registered_plan() {
+    let plan = load_plan_from_file(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/fixtures/hello-plan.json"
+    ))
+    .expect("fixture must load");
+    let payload = json!({
+        "plan": plan,
+        "request": {
+            "method": "POST",
+            "path": "/hello",
+            "body": { "name": "Ada" },
+            "headers": {},
+            "params": {}
+        }
+    });
+    // No plan is inserted into the router state: only the inline plan can serve.
+    let response = build_router(AppState::new())
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/execute")
+                .header("content-type", "application/json")
+                .body(Body::from(payload.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    let body = json_body(response).await;
+    assert_eq!(body["status"], 200);
+    assert_eq!(body["body"]["greeting"], "Hello Ada");
+    assert!(body["headers"].is_object());
+    assert!(body["steps"].is_object());
+    assert!(body["events"].is_array());
+}

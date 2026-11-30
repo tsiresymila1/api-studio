@@ -8,7 +8,7 @@ use axum::extract::State;
 use axum::http::{HeaderName, HeaderValue, StatusCode};
 use axum::response::sse::Event;
 use axum::response::{IntoResponse, Response, Sse};
-use axum::routing::{any, get};
+use axum::routing::{any, get, post};
 use axum::{Json, Router};
 use futures_util::stream;
 use serde_json::{json, Value};
@@ -358,10 +358,39 @@ async fn events(State(state): State<AppState>) -> impl IntoResponse {
     Sse::new(stream)
 }
 
+/// Executes an inline plan, mirroring the Elixir runtime's `/execute` contract.
+/// This keeps delegations working immediately after a new publication, before
+/// the runtime has reloaded the control-plane plan catalogue.
+async fn execute_inline(State(state): State<AppState>, Json(payload): Json<Value>) -> Response {
+    let plan_value = payload.get("plan").cloned().unwrap_or(Value::Null);
+    let plan: RuntimePlan = match serde_json::from_value(plan_value) {
+        Ok(plan) => plan,
+        Err(error) => {
+            return json_response(
+                400,
+                json!({ "error": { "code": "BAD_REQUEST", "message": format!("invalid plan: {}", error) } }),
+            )
+        }
+    };
+    let request_value = payload.get("request").cloned().unwrap_or(Value::Null);
+    let request: ExecutionRequest = serde_json::from_value(request_value).unwrap_or_default();
+    let result = execute_plan(&plan, &request).await;
+    publish_events(&state, &result.events);
+    let status = result.status;
+    match serde_json::to_value(result) {
+        Ok(body) => json_response(status, body),
+        Err(error) => json_response(
+            500,
+            json!({ "error": { "code": "INTERNAL_ERROR", "message": error.to_string() } }),
+        ),
+    }
+}
+
 /// Assembles the runtime router. Tests use this directly with `oneshot`.
 pub fn build_router(state: AppState) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/execute", post(execute_inline))
         .route("/r/{*path}", any(run_endpoint))
         .route("/events", get(events))
         .with_state(state)

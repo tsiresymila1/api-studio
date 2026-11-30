@@ -791,6 +791,34 @@ test("SSE streams published and executed events without request bodies", async (
   }
 });
 
+test("an explicitly selected runtime never silently falls back to local", async () => {
+  const { store, app, owner, ws, project } = await setup();
+  try {
+    await createDemo(app, owner.token, ws, project);
+    await publish(app, owner.token, ws, project);
+    const api = store.getApi("demo")!;
+    store.updateApi("demo", { ...api, runtime: "rust" });
+    const offline = createApp(store, { runtimeUrl: "http://runtime.local" });
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("runtime offline");
+    }) as typeof fetch;
+    try {
+      const response = await call(offline, "/apis/demo/execute", {
+        method: "POST",
+        token: owner.token,
+        body: { body: { name: "Ada" } },
+      });
+      assert.equal(response.status, 502);
+      assert.equal(response.headers.get("x-api-studio-runtime"), "rust");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  } finally {
+    store.close();
+  }
+});
+
 test("RUNTIME_URL delegates execution and falls back to the local executor", async () => {
   const { store, app, owner, ws, project } = await setup();
   const originalFetch = globalThis.fetch;

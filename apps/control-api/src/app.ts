@@ -1255,7 +1255,8 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       method = request.method;
       path = telemetryPath(request.path) ?? undefined;
 
-      runtime = apiRecord.definition.runtime ?? "local";
+      const explicitRuntime = apiRecord.definition.runtime ?? "local";
+      runtime = explicitRuntime;
       const runtimeUrl =
         options.runtimeUrl ??
         (runtime === "rust"
@@ -1266,6 +1267,15 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       let result: ExecutionResult | null = null;
       if ((runtime !== "local" || options.runtimeUrl) && runtimeUrl) {
         result = await proxyExecute(runtimeUrl, id, body, request, plan);
+      }
+      if (!result && explicitRuntime !== "local") {
+        status = 502;
+        errorCode = "RUNTIME_UNAVAILABLE";
+        response = jsonError(c, 502, `The selected ${explicitRuntime} runtime is unavailable.`);
+        return;
+      }
+      if (!result) {
+        runtime = "local";
       }
       result ??= await executePlan(plan, request, {
         database: createDatabaseHandler(store, apiRecord.workspace_id ?? null),
