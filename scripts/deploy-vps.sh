@@ -23,7 +23,7 @@ case "$WEB_SERVER" in
   *) echo "ERROR: web server must be nginx, caddy or none." >&2; exit 1 ;;
 esac
 
-TOOLS="unzip node pnpm cargo systemctl"
+TOOLS="unzip node pnpm cargo cc systemctl"
 if [ "$WEB_SERVER" = "nginx" ]; then TOOLS="$TOOLS nginx"; fi
 for tool in $TOOLS; do
   command -v "$tool" >/dev/null 2>&1 || { echo "ERROR: '$tool' is required." >&2; exit 1; }

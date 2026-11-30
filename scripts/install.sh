@@ -29,6 +29,7 @@ echo "==> Checking prerequisites"
 need node
 need pnpm
 need cargo
+need cc
 
 NODE_MAJOR="$(node -p 'process.versions.node.split(".")[0]')"
 if [ "$NODE_MAJOR" -lt 20 ]; then

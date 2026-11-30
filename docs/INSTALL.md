@@ -11,6 +11,9 @@ Cette procédure installe API Studio à partir d'une archive ZIP, uniquement ave
 | Rust / Cargo | stable | runtime Rust (recommandé) |
 | Elixir + Erlang | Elixir 1.14+ | runtime Elixir (optionnel) |
 | zip / unzip | — | lecture de l'archive |
+| compilateur C (`cc`) | — | requis par certaines crates Rust (`quote`, `libc`) |
+
+Sur macOS : `xcode-select --install`. Sur Debian/Ubuntu : `apt install build-essential`.
 
 Vérifier :
 
