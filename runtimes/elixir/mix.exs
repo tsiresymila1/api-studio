@@ -20,7 +20,8 @@ defmodule RuntimeElixir.MixProject do
 
   defp deps do
     [
-      {:plug_cowboy, "~> 2.9"},
+      {:plug_cowboy, "~> 2.7"},
+      {:ranch, "2.3.0"},  # Pin: ranch 2.4.0 has syntax error on OTP 24
       {:jason, "~> 1.4"}
     ]
   end
