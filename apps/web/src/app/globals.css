@@ -534,6 +534,7 @@ kbd { border: 1px solid var(--legacy-line); border-radius: 5px; padding: 1px 5px
 .admin-sidebar-section { padding: 12px; border-bottom: 1px solid var(--legacy-line); min-height: 0; overflow-y: auto; }
 .admin-sidebar-grow { flex: 1; border-bottom: 0; }
 .admin-sidebar-footer {
+  margin-top: auto;
   height: 46px;
   flex-shrink: 0;
   display: flex;
