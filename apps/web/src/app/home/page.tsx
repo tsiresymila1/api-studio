@@ -133,7 +133,7 @@ export default function HomePage() {
   if (!session) return <main className="app-shell" />;
 
   return (
-    <main className="admin-shell">
+    <main className="admin-shell admin-shell-full">
       <aside className="admin-sidebar">
         <div className="admin-brand">
           <span className="admin-brand-mark"><Workflow size={18} /></span>

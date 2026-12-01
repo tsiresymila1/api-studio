@@ -488,6 +488,8 @@ kbd { border: 1px solid var(--legacy-line); border-radius: 5px; padding: 1px 5px
   overflow: hidden;
   background: var(--legacy-bg);
 }
+/* Pages without the right inspector fill all available width. */
+.admin-shell.admin-shell-full { grid-template-columns: 258px minmax(0, 1fr); }
 .admin-sidebar {
   min-width: 0;
   display: flex;
