@@ -61,6 +61,7 @@ function ConfigInput({
           label={field.name}
           value={value ?? field.default}
           rows={5}
+          compact
           onCommit={(next) => {
             const valid =
               field.type === "array" ? Array.isArray(next) : next !== null && typeof next === "object" && !Array.isArray(next);
@@ -150,6 +151,7 @@ export function NodeConfigPanel({
           label="Node configuration (JSON)"
           value={config}
           rows={9}
+          compact
           onCommit={(next) => {
             if (next && typeof next === "object" && !Array.isArray(next)) {
               for (const [key, value] of Object.entries(next)) onChange(key, value);

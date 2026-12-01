@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { AlertTriangle, Check, Clipboard, Plus, RotateCcw, Trash2, WandSparkles } from "lucide-react";
+import { AlertTriangle, Braces, Check, Clipboard, Maximize2, Plus, RotateCcw, Trash2, WandSparkles } from "lucide-react";
 
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -81,6 +82,9 @@ export function JsonEditor({
   rows = 8,
   placeholder = "",
   readOnly = false,
+  compact = false,
+  expandable = true,
+  onApplied,
 }: {
   label: string;
   value: unknown;
@@ -88,12 +92,16 @@ export function JsonEditor({
   rows?: number;
   placeholder?: string;
   readOnly?: boolean;
+  compact?: boolean;
+  expandable?: boolean;
+  onApplied?: () => void;
 }) {
   const serialized = useMemo(() => JSON.stringify(value, null, 2) ?? "null", [value]);
   const [text, setText] = useState(serialized);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [mode, setMode] = useState<"kv" | "json">("json");
+  const [expanded, setExpanded] = useState(false);
 
   type KvEntry = { key: string; value: string };
   type KvData = {
@@ -225,6 +233,7 @@ export function JsonEditor({
       const parsed: unknown = text.trim() === "" ? null : JSON.parse(text);
       setError("");
       onCommit(parsed);
+      onApplied?.();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Invalid JSON");
     }
@@ -258,34 +267,44 @@ export function JsonEditor({
             {error ? "Invalid" : dirty ? "Modified" : "Synced"}
           </span>
         </div>
-        {readOnly ? null : (
-          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
-            <Button type="button" size="xs" variant={mode === "kv" ? "default" : "ghost"} onClick={() => setMode("kv")} disabled={!kv}>
-              Key/value
+        <div className={`flex min-w-0 items-center justify-end gap-1 ${compact ? "flex-nowrap overflow-x-auto" : "flex-wrap"}`}>
+          {expandable ? (
+            <Button type="button" size="icon-xs" variant="outline" title="Open in large editor" aria-label="Open in large editor" onClick={() => setExpanded(true)}>
+              <Maximize2 />
             </Button>
-            <Button type="button" size="xs" variant={mode === "json" ? "default" : "ghost"} onClick={() => setMode("json")}>
-              JSON
-            </Button>
-            <Button type="button" size="xs" variant="ghost" onClick={format}>
-              <WandSparkles /> Format
-            </Button>
-            <Button type="button" size="xs" variant="ghost" onClick={() => void copy()}>
-              <Clipboard /> {copied ? "Copied" : "Copy"}
-            </Button>
-            <Button
-              type="button"
-              size="xs"
-              variant="ghost"
-              disabled={!dirty}
-              onClick={() => { setText(serialized); setError(""); }}
-            >
-              <RotateCcw /> Reset
-            </Button>
-            <Button type="button" size="xs" variant={dirty && valid ? "default" : "outline"} disabled={!dirty || !valid} onClick={apply}>
-              <Check /> Apply
-            </Button>
-          </div>
-        )}
+          ) : null}
+          {readOnly ? null : compact ? (
+            <>
+              <Button type="button" size="icon-xs" variant={mode === "kv" ? "default" : "ghost"} title="Key/value" aria-label="Key/value" onClick={() => setMode("kv")} disabled={!kv}>
+                <Braces />
+              </Button>
+              <Button type="button" size="icon-xs" variant={mode === "json" ? "default" : "ghost"} title="JSON" aria-label="JSON" onClick={() => setMode("json")}>
+                <Braces />
+              </Button>
+              <Button type="button" size="icon-xs" variant="ghost" title="Format" aria-label="Format" onClick={format}>
+                <WandSparkles />
+              </Button>
+              <Button type="button" size="icon-xs" variant="ghost" title="Copy" aria-label="Copy" onClick={() => void copy()}>
+                <Clipboard />
+              </Button>
+              <Button type="button" size="icon-xs" variant="ghost" title="Reset" aria-label="Reset" disabled={!dirty} onClick={() => { setText(serialized); setError(""); }}>
+                <RotateCcw />
+              </Button>
+              <Button type="button" size="icon-xs" variant={dirty && valid ? "default" : "outline"} title="Apply" aria-label="Apply" disabled={!dirty || !valid} onClick={apply}>
+                <Check />
+              </Button>
+            </>
+          ) : (
+            <>
+              <Button type="button" size="xs" variant={mode === "kv" ? "default" : "ghost"} onClick={() => setMode("kv")} disabled={!kv}>Key/value</Button>
+              <Button type="button" size="xs" variant={mode === "json" ? "default" : "ghost"} onClick={() => setMode("json")}>JSON</Button>
+              <Button type="button" size="xs" variant="ghost" onClick={format}><WandSparkles /> Format</Button>
+              <Button type="button" size="xs" variant="ghost" onClick={() => void copy()}><Clipboard /> {copied ? "Copied" : "Copy"}</Button>
+              <Button type="button" size="xs" variant="ghost" disabled={!dirty} onClick={() => { setText(serialized); setError(""); }}><RotateCcw /> Reset</Button>
+              <Button type="button" size="xs" variant={dirty && valid ? "default" : "outline"} disabled={!dirty || !valid} onClick={apply}><Check /> Apply</Button>
+            </>
+          )}
+        </div>
       </div>
       {mode === "kv" && kv && !readOnly ? (
         <div className="flex flex-col gap-1.5 rounded-md border bg-muted/20 p-2">
@@ -332,6 +351,7 @@ export function JsonEditor({
             }
           }}
           className="font-mono text-[11px] leading-relaxed"
+          style={{ height: `${rows * 20 + 16}px` }}
         />
       )}
       {error ? (
@@ -342,6 +362,23 @@ export function JsonEditor({
       <p className="text-[10px] text-muted-foreground">
         {text.split("\n").length} lines · Apply to save · Ctrl+Enter applies
       </p>
+      {expandable ? (
+        <Dialog open={expanded} onOpenChange={setExpanded}>
+          <DialogContent className="max-w-5xl" style={{ width: "min(1000px, 94vw)", maxWidth: "94vw" }}>
+            <DialogHeader><DialogTitle>{label}</DialogTitle></DialogHeader>
+            <JsonEditor
+              label={label}
+              value={value}
+              onCommit={onCommit}
+              rows={18}
+              placeholder={placeholder}
+              readOnly={readOnly}
+              expandable={false}
+              onApplied={() => setExpanded(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      ) : null}
     </div>
   );
 }

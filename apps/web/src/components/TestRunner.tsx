@@ -96,15 +96,15 @@ export function TestRunner({
         </Field>
       </div>
       <div className="test-editors">
-        <JsonEditor label="Headers" value={headers} rows={3} onCommit={(value) => {
+        <JsonEditor label="Headers" value={headers} rows={3} compact onCommit={(value) => {
           if (value && typeof value === "object" && !Array.isArray(value)) setHeaders(value as Record<string, string>);
           else setError("Headers must be a JSON object.");
         }} />
-        <JsonEditor label="Query parameters" value={params} rows={3} onCommit={(value) => {
+        <JsonEditor label="Query parameters" value={params} rows={3} compact onCommit={(value) => {
           if (value && typeof value === "object" && !Array.isArray(value)) setParams(value as Record<string, string>);
           else setError("Parameters must be a JSON object.");
         }} />
-        <JsonEditor label="Request body" value={body} rows={5} onCommit={setBody} />
+        <JsonEditor label="Request body" value={body} rows={5} compact onCommit={setBody} />
       </div>
 
       {/no published version|NOT_PUBLISHED/i.test(error) ? (
@@ -129,8 +129,8 @@ export function TestRunner({
             <strong>{result.status}</strong>
             <span>{target === "draft" ? "draft" : "live"} · {environment}</span>
           </div>
-          <JsonEditor label="Response headers" value={result.headers} rows={3} onCommit={() => {}} readOnly />
-          <JsonEditor label="Response body" value={result.body} rows={7} onCommit={() => {}} readOnly />
+          <JsonEditor label="Response headers" value={result.headers} rows={3} compact onCommit={() => {}} readOnly />
+          <JsonEditor label="Response body" value={result.body} rows={7} compact onCommit={() => {}} readOnly />
 
           <div className="result-section-title">Node steps</div>
           {Object.keys(result.steps).length === 0 ? <p className="muted small">No steps were recorded.</p> : null}

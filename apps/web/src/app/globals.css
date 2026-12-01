@@ -412,7 +412,7 @@ a { color: inherit; }
 .config-head { display: flex; align-items: center; justify-content: space-between; }
 .config-description { font-size: 11px; color: var(--legacy-muted); line-height: 1.5; }
 .config-fields { display: flex; flex-direction: column; gap: 10px; }
-.inline-config { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; }
+.inline-config { display: flex; flex-direction: column; gap: 6px; }
 .issue-list, .event-list, .version-list, .key-list, .audit-list, .step-list { display: flex; flex-direction: column; gap: 7px; }
 .issue { border: 1px solid var(--legacy-line); border-radius: 8px; padding: 8px 10px; background: var(--legacy-panel-2); }
 .issue-error { border-color: #4a4d52; }

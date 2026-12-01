@@ -14,7 +14,7 @@ import { client, failureMessage } from "@/lib/client";
 export function AuthFlow({ mode }: { mode: "login" | "register" }) {
   const router = useRouter();
   const rawNext = typeof window === "undefined" ? "" : new URLSearchParams(window.location.search).get("next") ?? "";
-  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/";
+  const next = rawNext.startsWith("/") && !rawNext.startsWith("//") ? rawNext : "/home";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [name, setName] = useState("");
@@ -61,8 +61,8 @@ export function AuthFlow({ mode }: { mode: "login" | "register" }) {
       return;
     }
     router.replace(
-      next === "/"
-        ? `/ws/${workspace.data.id}/project/${project.data.id}/workflows`
+      next === "/home"
+        ? "/home"
         : next,
     );
   };

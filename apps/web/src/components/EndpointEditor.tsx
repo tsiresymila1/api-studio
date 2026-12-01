@@ -116,6 +116,7 @@ export function EndpointEditor({
           label="Request parameters"
           value={request.parameters ?? []}
           rows={6}
+          compact
           placeholder='[{"name":"q","in":"query","schema":{"type":"string"}}]'
           onCommit={(value) => {
             if (!Array.isArray(value)) {
@@ -130,6 +131,7 @@ export function EndpointEditor({
           label="Required consumer scopes"
           value={endpoint.scopes ?? []}
           rows={3}
+          compact
           placeholder='["read:users"]'
           onCommit={(value) => {
             if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
@@ -145,6 +147,7 @@ export function EndpointEditor({
           label="Request body schema (JSON Schema)"
           value={request.bodySchema ?? { type: "object", properties: {} }}
           rows={7}
+          compact
           placeholder='{"type":"object","properties":{"name":{"type":"string"}}}'
           onCommit={(value) => {
             if (value === null || typeof value !== "object" || Array.isArray(value)) {
@@ -159,6 +162,7 @@ export function EndpointEditor({
           label="Response schemas (by status code)"
           value={endpoint.responses ?? { "200": { description: "OK" } }}
           rows={7}
+          compact
           placeholder='{"200":{"description":"OK","schema":{"type":"object"}}}'
           onCommit={(value) => {
             if (value === null || typeof value !== "object" || Array.isArray(value)) {

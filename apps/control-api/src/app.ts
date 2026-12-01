@@ -748,7 +748,13 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       if (!role || !ROLE_SETS.read.includes(role)) {
         return jsonError(c, 403, "Insufficient permissions.");
       }
-      return c.json(store.listApisForWorkspace(workspaceId));
+      const apis = store.listApisForWorkspace(workspaceId);
+      const projectId = c.req.query("projectId");
+      return c.json(
+        projectId
+          ? apis.filter((api) => store.getApiRecord(api.id)?.project_id === projectId)
+          : apis,
+      );
     }
     const allowed = authContext.memberships
       .filter((membership) => ROLE_SETS.read.includes(membership.role))

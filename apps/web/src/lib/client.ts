@@ -436,8 +436,12 @@ export const client = {
   },
 
   apis: {
-    list: (workspaceId?: string) =>
-      request<StudioApi[]>(`/apis${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}`),
+    list: (workspaceId?: string, projectId?: string) =>
+      request<StudioApi[]>(
+        `/apis${workspaceId ? `?workspaceId=${encodeURIComponent(workspaceId)}` : ""}${
+          workspaceId && projectId ? `&projectId=${encodeURIComponent(projectId)}` : ""
+        }`,
+      ),
     get: (id: string) => request<StudioApi>(`/apis/${encodeURIComponent(id)}`),
     create: (definition: StudioApi, workspaceId: string, projectId: string) =>
       request<StudioApi>("/apis", {

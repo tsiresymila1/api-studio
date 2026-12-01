@@ -145,7 +145,7 @@ export function IntegrationsPanel({ projectId, environment }: { projectId: strin
                 <Input id="connection-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Primary database" />
               </div>
             </div>
-            <JsonEditor label="Configuration" value={config} onCommit={(value) => setConfig(value as Record<string, unknown>)} rows={5} />
+            <JsonEditor label="Configuration" value={config} onCommit={(value) => setConfig(value as Record<string, unknown>)} rows={5} compact />
             <div><Button type="submit" disabled={!projectId}>Add connection</Button></div>
           </form>
         </CardContent>

@@ -48,14 +48,12 @@ import { Separator } from "@/components/ui/separator";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ModeToggle } from "../components/mode-toggle";
 import { AccessSection } from "../components/AccessSection";
-import { AccountSection } from "../components/AccountSection";
 import { useConfirm } from "../components/confirm-dialog";
 import { EndpointsSection } from "../components/EndpointsSection";
 import { MonitoringSection } from "../components/MonitoringSection";
 import { ShortcutsDialog } from "../components/ShortcutsDialog";
 import { ApiKeysPanel } from "../components/ApiKeysPanel";
 import { AutomationSection } from "../components/AutomationSection";
-import { WorkspaceSection } from "../components/WorkspaceSection";
 import { ApiTree } from "../components/ApiTree";
 import { AuditPanel } from "../components/AuditPanel";
 import { EndpointEditor } from "../components/EndpointEditor";
@@ -99,15 +97,13 @@ const TABS: Array<{ id: RightTab; label: string; icon: typeof Settings2 }> = [
   { id: "audit", label: "Audit", icon: ScrollText },
 ];
 
-type Section = "endpoints" | "workflows" | "access" | "monitoring" | "account" | "workspace" | "automation" | "marketplace";
+type Section = "endpoints" | "workflows" | "access" | "monitoring" | "automation" | "marketplace";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
   { id: "endpoints", label: "Endpoints", icon: Route },
   { id: "workflows", label: "Workflows", icon: Workflow },
   { id: "access", label: "Access", icon: ShieldCheck },
   { id: "monitoring", label: "Monitoring", icon: Activity },
-  { id: "account", label: "Account", icon: UserRound },
-  { id: "workspace", label: "Workspace", icon: Building2 },
   { id: "automation", label: "Automation", icon: Timer },
   { id: "marketplace", label: "Marketplace", icon: Store },
 ];
@@ -201,6 +197,10 @@ export default function StudioPage() {
 
   useEffect(() => {
     const path = window.location.pathname;
+    if (path === "/" || path === "/?") {
+      router.replace("/home");
+      return;
+    }
     const wsMatch = path.match(/^\/ws\/([^/]+)\/project\/([^/]+)(?:\/([^/]+))?/);
     if (wsMatch) {
       setWorkspaceId(wsMatch[1]!);
@@ -552,8 +552,11 @@ export default function StudioPage() {
                 </DropdownMenuLabel>
               </DropdownMenuGroup>
               <DropdownMenuSeparator />
-              <DropdownMenuItem onClick={() => setSection("account")}>
-                <UserRound /> Account settings
+              <DropdownMenuItem onClick={() => { window.location.href = "/settings"; }}>
+                <UserRound /> Account & settings
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { window.location.href = "/home"; }}>
+                <Building2 /> Workspace & projects
               </DropdownMenuItem>
               <DropdownMenuItem onClick={() => { window.location.href = "/developer"; }}>
                 <Braces /> Developer portal
@@ -652,35 +655,9 @@ export default function StudioPage() {
               <MonitoringSection workspaceId={workspaceId} events={events} />
             </section>
           ) : null}
-          {section === "account" ? (
-            <section className="admin-pane admin-workarea">
-              <AccountSection session={session} onSignOut={signOut} />
-            </section>
-          ) : null}
-          {section === "marketplace" ? (
-            <section className="admin-pane admin-workarea">
-              <MarketplaceSection workspaceId={workspaceId} />
-            </section>
-          ) : null}
           {section === "automation" ? (
             <section className="admin-pane admin-workarea">
               <AutomationSection apiId={api?.id ?? null} workspaceId={workspaceId} />
-            </section>
-          ) : null}
-          {section === "workspace" ? (
-            <section className="admin-pane admin-workarea">
-              <WorkspaceSection
-                workspaces={workspaces}
-                workspaceId={workspaceId}
-                projects={projects}
-                projectId={projectId}
-                environments={environments}
-                onWorkspaceCreated={(item) => { setWorkspaces((current) => [...current, item]); setWorkspaceId(item.id); }}
-                onWorkspace={setWorkspaceId}
-                onProjectCreated={(item) => { setProjects((current) => [...current, item]); setProjectId(item.id); }}
-                onProject={(id) => { setProjectId(id || null); setApi(null); }}
-                onProjectsChanged={() => void refreshProjects()}
-              />
             </section>
           ) : null}
         </div>

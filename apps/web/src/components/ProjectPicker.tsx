@@ -199,6 +199,7 @@ export function ProjectPicker({
             value={selectedEnvironment.config}
             onCommit={saveConfig}
             rows={5}
+            compact
             placeholder='{"DATABASE_URL": "…"}'
           />
           <span className="field-hint">Secrets are never read back from the server.</span>

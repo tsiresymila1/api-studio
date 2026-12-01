@@ -1,18 +1,11 @@
 "use client";
 
-import { useTheme } from "next-themes";
-import { LogOut, Monitor, Moon, ShieldCheck, Sun, UserRound } from "lucide-react";
+import { LogOut, ShieldCheck, UserRound } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { Session } from "@/lib/types";
 import { useConfirm } from "./confirm-dialog";
-
-const THEMES = [
-  { id: "light", label: "Light", icon: Sun },
-  { id: "dark", label: "Dark", icon: Moon },
-  { id: "system", label: "System", icon: Monitor },
-] as const;
 
 export function AccountSection({
   session,
@@ -21,7 +14,6 @@ export function AccountSection({
   session: Session;
   onSignOut: () => Promise<void>;
 }) {
-  const { theme, setTheme } = useTheme();
   const confirm = useConfirm();
   const initial = (session.user.name ?? session.user.email).trim().charAt(0).toUpperCase();
 
@@ -54,24 +46,6 @@ export function AccountSection({
                 Member since {new Date(session.user.created_at).toLocaleDateString()}
               </p>
             </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Appearance</CardTitle>
-            <CardDescription>Choose how API Studio looks on this device.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-2">
-            {THEMES.map((item) => (
-              <Button
-                key={item.id}
-                variant={theme === item.id ? "default" : "outline"}
-                onClick={() => setTheme(item.id)}
-              >
-                <item.icon /> {item.label}
-              </Button>
-            ))}
           </CardContent>
         </Card>
 
