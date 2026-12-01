@@ -478,7 +478,21 @@ export default function StudioPage() {
           <span>API Studio</span>
         </div>
         <nav className="admin-nav" aria-label="Main navigation">
-          {SECTIONS.map((item) => (
+          <div className="admin-nav-label">Build</div>
+          {SECTIONS.slice(0, 2).map((item) => (
+            <button
+              key={item.id}
+              className={`admin-nav-item ${section === item.id ? "active" : ""}`}
+              onClick={() => {
+                setSection(item.id);
+                setRightTab("config");
+              }}
+            >
+              <item.icon /> {item.label}
+            </button>
+          ))}
+          <div className="admin-nav-label">Manage</div>
+          {SECTIONS.slice(2, 4).map((item) => (
             <button
               key={item.id}
               className={`admin-nav-item ${section === item.id ? "active" : ""}`}
@@ -486,12 +500,24 @@ export default function StudioPage() {
                 setSection(item.id);
                 if (item.id === "access") setRightTab("keys");
                 if (item.id === "monitoring") setRightTab("events");
-                if (item.id === "endpoints" || item.id === "workflows") setRightTab("config");
               }}
             >
               <item.icon /> {item.label}
             </button>
           ))}
+          <div className="admin-nav-label">Extend</div>
+          {SECTIONS.slice(4).map((item) => (
+            <button
+              key={item.id}
+              className={`admin-nav-item ${section === item.id ? "active" : ""}`}
+              onClick={() => setSection(item.id)}
+            >
+              <item.icon /> {item.label}
+            </button>
+          ))}
+          <button className="admin-nav-item" onClick={() => { window.location.href = "/home"; }}>
+            <Building2 /> Back to projects
+          </button>
         </nav>
         <div className="admin-sidebar-section">
           <ProjectPicker
@@ -577,9 +603,13 @@ export default function StudioPage() {
       <div className="admin-center">
         <header className="admin-topbar">
           <div className="admin-breadcrumb">
-            <span>{workspaces.find((item) => item.id === workspaceId)?.name ?? "Workspace"}</span>
+            <button className="hover:underline" onClick={() => { window.location.href = "/home"; }} title="Back to projects">
+              {workspaces.find((item) => item.id === workspaceId)?.name ?? "Workspace"}
+            </button>
             <span className="muted">/</span>
-            <span>{projects.find((item) => item.id === projectId)?.name ?? "Project"}</span>
+            <button className="hover:underline" onClick={() => { window.location.href = "/home"; }} title="Back to projects">
+              {projects.find((item) => item.id === projectId)?.name ?? "Project"}
+            </button>
             <span className="muted">/</span>
             <strong>{api?.name ?? "No API"}</strong>
           </div>

@@ -5,9 +5,12 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Building2,
+  FileCode2,
   FolderPlus,
   Plus,
+  Search,
   Settings2,
+  Sparkles,
   Trash2,
   UserRound,
   Workflow,
@@ -46,6 +49,7 @@ export default function HomePage() {
   const [editor, setEditor] = useState<EditorKind>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState("");
+  const [query, setQuery] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -165,7 +169,8 @@ export default function HomePage() {
           <span>API Studio</span>
         </div>
         <nav className="admin-nav" aria-label="Workspace navigation">
-          {NAV.map((item) => (
+          <div className="admin-nav-label">Workspace</div>
+          {NAV.slice(0, 2).map((item) => (
             <div key={item.id} className="flex items-center">
               <button
                 className={`admin-nav-item flex-1 ${section === item.id ? "active" : ""}`}
@@ -180,6 +185,16 @@ export default function HomePage() {
                 <Button size="icon-xs" variant="ghost" title="Create project" aria-label="Create project" disabled={!workspaceId} onClick={() => openEditor("create-project")}><Plus /></Button>
               ) : null}
             </div>
+          ))}
+          <div className="admin-nav-label">Preferences</div>
+          {NAV.slice(2).map((item) => (
+            <button
+              key={item.id}
+              className={`admin-nav-item ${section === item.id ? "active" : ""}`}
+              onClick={() => setSection(item.id)}
+            >
+              <item.icon /> {item.label}
+            </button>
           ))}
         </nav>
         <div className="admin-sidebar-footer">
@@ -196,19 +211,65 @@ export default function HomePage() {
         <div className="admin-content admin-scroll-area">
           {error ? <p className="m-4 text-sm text-destructive">{error}</p> : null}
 
+          <div className="m-4 flex flex-col gap-4">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="text-xl font-semibold tracking-tight">
+                  {section === "workspaces" ? "Choose a workspace" : section === "projects" ? "Your projects" : NAV.find((item) => item.id === section)?.label}
+                </h1>
+                <p className="text-sm text-muted-foreground">
+                  {section === "workspaces"
+                    ? "Workspaces keep teams, projects and APIs separated."
+                    : section === "projects"
+                      ? "Open a project to design, test and publish APIs."
+                      : "Manage your account and preferences."}
+                </p>
+              </div>
+              {section === "projects" ? (
+                <Button size="sm" onClick={() => openEditor("create-project")} disabled={!workspaceId}>
+                  <Plus /> New project
+                </Button>
+              ) : null}
+            </div>
+
+            {section === "projects" ? (
+              <div className="stat-grid">
+                <Card><CardContent className="flex items-center gap-3 p-4">
+                  <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 size={18} /></div>
+                  <div><p className="text-xl font-semibold tabular-nums">{workspaces.length}</p><p className="text-xs text-muted-foreground">Workspaces</p></div>
+                </CardContent></Card>
+                <Card><CardContent className="flex items-center gap-3 p-4">
+                  <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><FolderPlus size={18} /></div>
+                  <div><p className="text-xl font-semibold tabular-nums">{projects.length}</p><p className="text-xs text-muted-foreground">Projects</p></div>
+                </CardContent></Card>
+                <Card><CardContent className="flex items-center gap-3 p-4">
+                  <div className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><FileCode2 size={18} /></div>
+                  <div><p className="text-xl font-semibold tabular-nums">{Object.values(apisByProject).reduce((sum, list) => sum + list.length, 0)}</p><p className="text-xs text-muted-foreground">APIs</p></div>
+                </CardContent></Card>
+                <Card><CardContent className="flex items-center gap-3 p-4">
+                  <div className="flex size-9 items-center justify-center rounded-lg bg-emerald-500/10 text-emerald-600"><Sparkles size={18} /></div>
+                  <div><p className="text-xl font-semibold tabular-nums">{Object.values(liveByProject).filter(Boolean).length}</p><p className="text-xs text-muted-foreground">Live projects</p></div>
+                </CardContent></Card>
+              </div>
+            ) : null}
+          </div>
+
           {section === "workspaces" ? (
-            <div className="m-4 grid gap-3 md:grid-cols-3">
+            <div className="mx-4 mb-4 grid gap-3 md:grid-cols-3">
               {workspaces.map((workspace) => (
                 <Card
                   key={workspace.id}
-                  className={`cursor-pointer ${workspace.id === workspaceId ? "border-primary" : ""}`}
+                  className={`cursor-pointer transition-shadow hover:shadow-md ${workspace.id === workspaceId ? "border-primary ring-1 ring-primary" : ""}`}
                   onClick={() => { setWorkspaceId(workspace.id); setSection("projects"); }}
                 >
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">{workspace.name}</CardTitle>
-                    <CardDescription>Workspace</CardDescription>
+                  <CardHeader className="pb-1">
+                    <CardTitle className="flex items-center gap-2 text-base">
+                      <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary"><Building2 size={16} /></span>
+                      {workspace.name}
+                    </CardTitle>
+                    <CardDescription>{workspace.id === workspaceId ? "Current workspace" : "Select to manage projects"}</CardDescription>
                   </CardHeader>
-                  <CardContent className="flex justify-end gap-1">
+                  <CardContent className="flex justify-end gap-1 pt-0">
                     <Button size="xs" variant="outline" onClick={(event) => { event.stopPropagation(); openEditor("edit-workspace", workspace.name, workspace.id); }}>Edit</Button>
                   </CardContent>
                 </Card>
@@ -217,8 +278,21 @@ export default function HomePage() {
           ) : null}
 
           {section === "projects" ? (
-            <div className="m-4 grid gap-3 md:grid-cols-2">
-              {projects.map((project) => (
+            <div className="mx-4 mb-4 flex flex-col gap-3">
+              <div className="relative max-w-sm">
+                <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search projects…"
+                  className="pl-9"
+                  aria-label="Search projects"
+                />
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+              {projects
+                .filter((project) => project.name.toLowerCase().includes(query.trim().toLowerCase()))
+                .map((project) => (
                 <Card key={project.id}>
                   <CardHeader className="pb-2">
                     <CardTitle className="flex items-center justify-between text-base">
@@ -236,7 +310,15 @@ export default function HomePage() {
                   </CardContent>
                 </Card>
               ))}
-              {!projects.length ? <p className="text-sm text-muted-foreground">No project in this workspace.</p> : null}
+              </div>
+              {!projects.length ? (
+                <div className="empty-state rounded-lg border">
+                  <div className="empty-state-icon"><FolderPlus size={20} /></div>
+                  <div className="empty-state-title">No project yet</div>
+                  <div className="empty-state-description">A project holds your APIs, keys and environments. Create your first one to get started.</div>
+                  <Button size="sm" onClick={() => openEditor("create-project")} disabled={!workspaceId}><Plus /> Create project</Button>
+                </div>
+              ) : null}
             </div>
           ) : null}
 
