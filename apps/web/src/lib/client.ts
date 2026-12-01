@@ -406,6 +406,8 @@ export const client = {
     list: () => request<Workspace[]>("/workspaces"),
     create: (name: string) =>
       request<Workspace>("/workspaces", { method: "POST", body: { name } }),
+    update: (id: string, name: string) =>
+      request<Workspace>(`/workspaces/${encodeURIComponent(id)}`, { method: "PUT", body: { name } }),
   },
 
   projects: {

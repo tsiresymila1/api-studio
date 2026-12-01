@@ -3,12 +3,13 @@
 import { useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun, UserRound, Settings2, Braces } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { StandaloneShell } from "@/components/StandaloneShell";
+import { DeveloperPortal } from "@/components/DeveloperPortal";
 import { client } from "@/lib/client";
 
 export default function SettingsPage() {
@@ -19,18 +20,21 @@ export default function SettingsPage() {
     if (!client.auth.session()) router.replace("/auth/login");
   }, [router]);
 
+  const session = client.auth.session();
+
   return (
     <StandaloneShell active="settings" title="Settings">
-      <div className="m-4 max-w-3xl">
-        <Tabs defaultValue="appearance">
+      <div className="m-4 max-w-4xl">
+        <Tabs defaultValue="settings">
           <TabsList>
-            <TabsTrigger value="appearance">Appearance</TabsTrigger>
-            <TabsTrigger value="account">Account</TabsTrigger>
+            <TabsTrigger value="settings"><Settings2 /> Settings</TabsTrigger>
+            <TabsTrigger value="account"><UserRound /> Account</TabsTrigger>
+            <TabsTrigger value="developer"><Braces /> Developer portal</TabsTrigger>
           </TabsList>
-          <TabsContent value="appearance" className="mt-4">
+          <TabsContent value="settings" className="mt-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Theme</CardTitle>
+                <CardTitle className="text-base">Appearance</CardTitle>
                 <CardDescription>Choose how API Studio looks on this device.</CardDescription>
               </CardHeader>
               <CardContent className="flex gap-2">
@@ -44,14 +48,25 @@ export default function SettingsPage() {
             <Card>
               <CardHeader>
                 <CardTitle className="text-base">Account</CardTitle>
-                <CardDescription>Sign out from this device.</CardDescription>
+                <CardDescription>Your identity in this control plane.</CardDescription>
               </CardHeader>
-              <CardContent>
-                <Button variant="destructive" onClick={() => void client.auth.logout().then(() => router.replace("/auth/login"))}>
+              <CardContent className="flex flex-col gap-3">
+                <div>
+                  <p className="font-medium">{session?.user.name ?? "Studio user"}</p>
+                  <p className="text-sm text-muted-foreground">{session?.user.email}</p>
+                </div>
+                <Button
+                  variant="destructive"
+                  className="self-start"
+                  onClick={() => void client.auth.logout().then(() => router.replace("/auth/login"))}
+                >
                   Sign out
                 </Button>
               </CardContent>
             </Card>
+          </TabsContent>
+          <TabsContent value="developer" className="mt-4">
+            <DeveloperPortal />
           </TabsContent>
         </Tabs>
       </div>

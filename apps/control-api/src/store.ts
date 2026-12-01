@@ -1480,6 +1480,11 @@ export class Store {
     );
   }
 
+  updateWorkspace(id: string, name: string): Workspace | null {
+    const result = this.db.prepare("UPDATE workspaces SET name = ? WHERE id = ?").run(name, id);
+    return result.changes > 0 ? this.getWorkspace(id) : null;
+  }
+
   listWorkspacesForUser(userId: string): Workspace[] {
     return this.db
       .prepare(

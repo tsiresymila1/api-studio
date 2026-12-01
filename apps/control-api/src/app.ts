@@ -1647,6 +1647,19 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     return c.json(store.listWorkspacesForUser(c.get("auth")!.user.id));
   });
 
+  app.put("/workspaces/:id", auth, requireWorkspaceRole(...ROLE_SETS.projectWrite), async (c) => {
+    const body = (await readJson(c)) ?? {};
+    const input = isRecord(body) ? body : {};
+    if (typeof input.name !== "string" || input.name.trim() === "") {
+      return jsonError(c, 422, "Workspace name is required.");
+    }
+    const updated = store.updateWorkspace(c.req.param("id"), input.name.trim());
+    if (!updated) return jsonError(c, 404, "Workspace not found.");
+    const project = store.listProjects(updated.id)[0];
+    if (project) auditProject(c, project, "workspace.updated", `workspace:${updated.id}`);
+    return c.json(updated);
+  });
+
   app.post("/workspaces", auth, async (c) => {
     const body = await readJson(c);
     if (!isRecord(body) || typeof body.name !== "string" || body.name.trim() === "") {

@@ -16,12 +16,14 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { client, failureMessage } from "@/lib/client";
 import type { Environment, Project, Session, StudioApi, Workspace } from "@/lib/types";
-import { useConfirm } from "../../components/confirm-dialog";
+import { useConfirm } from "@/components/confirm-dialog";
 
 type HomeSection = "workspaces" | "projects" | "settings" | "account";
+type EditorKind = "create-workspace" | "create-project" | "edit-workspace" | "edit-project" | null;
 
 const NAV: Array<{ id: HomeSection; label: string; icon: typeof Building2 }> = [
   { id: "workspaces", label: "Workspaces", icon: Building2 },
@@ -41,8 +43,9 @@ export default function HomePage() {
   const [environments, setEnvironments] = useState<Environment[]>([]);
   const [apisByProject, setApisByProject] = useState<Record<string, StudioApi[]>>({});
   const [liveByProject, setLiveByProject] = useState<Record<string, boolean>>({});
-  const [workspaceName, setWorkspaceName] = useState("");
-  const [projectName, setProjectName] = useState("");
+  const [editor, setEditor] = useState<EditorKind>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [name, setName] = useState("");
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -90,27 +93,45 @@ export default function HomePage() {
     if (workspaceId) window.location.href = `/ws/${workspaceId}/project/${project.id}`;
   };
 
-  const createWorkspace = async (event: FormEvent) => {
-    event.preventDefault();
-    const result = await client.workspaces.create(workspaceName.trim());
-    if (result.ok) { setWorkspaceName(""); await loadWorkspaces(); setWorkspaceId(result.data.id); }
-    else setError(failureMessage(result.error));
+  const openEditor = (kind: EditorKind, currentName = "", id: string | null = null) => {
+    setError("");
+    setName(currentName);
+    setEditingId(id);
+    setEditor(kind);
   };
 
-  const createProject = async (event: FormEvent) => {
+  const submitEditor = async (event: FormEvent) => {
     event.preventDefault();
-    if (!workspaceId) return;
-    const result = await client.projects.create(workspaceId, projectName.trim());
-    if (result.ok) { setProjectName(""); await loadProjects(); }
-    else setError(failureMessage(result.error));
+    const value = name.trim();
+    if (!value) return;
+    if (editor === "create-workspace") {
+      const result = await client.workspaces.create(value);
+      if (result.ok) { setEditor(null); await loadWorkspaces(); setWorkspaceId(result.data.id); }
+      else setError(failureMessage(result.error));
+    } else if (editor === "create-project" && workspaceId) {
+      const result = await client.projects.create(workspaceId, value);
+      if (result.ok) { setEditor(null); await loadProjects(); }
+      else setError(failureMessage(result.error));
+    } else if (editor === "edit-workspace" && editingId) {
+      const result = await client.workspaces.update(editingId, value);
+      if (result.ok) { setEditor(null); await loadWorkspaces(); }
+      else setError(failureMessage(result.error));
+    } else if (editor === "edit-project" && editingId) {
+      const result = await client.projects.update(editingId, { name: value });
+      if (result.ok) { setEditor(null); await loadProjects(); }
+      else setError(failureMessage(result.error));
+    }
   };
 
-  const renameProject = async (project: Project) => {
-    const name = window.prompt("Project name", project.name);
-    if (!name || !name.trim()) return;
-    const result = await client.projects.update(project.id, { name: name.trim() });
-    if (result.ok) await loadProjects();
-    else setError(failureMessage(result.error));
+  const deleteWorkspace = async (workspace: Workspace) => {
+    if (!(await confirm({
+      title: `Delete workspace ${workspace.name}?`,
+      description: "This action cannot be undone.",
+      confirmLabel: "Delete workspace",
+      destructive: true,
+    }))) return;
+    // Workspaces deletion is not exposed by the API yet.
+    setError("Workspace deletion is not available yet.");
   };
 
   const deleteProject = async (project: Project) => {
@@ -132,6 +153,10 @@ export default function HomePage() {
 
   if (!session) return <main className="app-shell" />;
 
+  const editorTitle =
+    editor === "create-workspace" ? "Create workspace" :
+    editor === "create-project" ? "Create project" : "Edit";
+
   return (
     <main className="admin-shell admin-shell-full">
       <aside className="admin-sidebar">
@@ -141,135 +166,125 @@ export default function HomePage() {
         </div>
         <nav className="admin-nav" aria-label="Workspace navigation">
           {NAV.map((item) => (
-            <button
-              key={item.id}
-              className={`admin-nav-item ${section === item.id ? "active" : ""}`}
-              onClick={() => setSection(item.id)}
-            >
-              <item.icon /> {item.label}
-            </button>
+            <div key={item.id} className="flex items-center">
+              <button
+                className={`admin-nav-item flex-1 ${section === item.id ? "active" : ""}`}
+                onClick={() => setSection(item.id)}
+              >
+                <item.icon /> {item.label}
+              </button>
+              {item.id === "workspaces" ? (
+                <Button size="icon-xs" variant="ghost" title="Create workspace" aria-label="Create workspace" onClick={() => openEditor("create-workspace")}><Plus /></Button>
+              ) : null}
+              {item.id === "projects" ? (
+                <Button size="icon-xs" variant="ghost" title="Create project" aria-label="Create project" disabled={!workspaceId} onClick={() => openEditor("create-project")}><Plus /></Button>
+              ) : null}
+            </div>
           ))}
         </nav>
         <div className="admin-sidebar-footer">
           <span className="status-dot" />
           <span className="min-w-0 flex-1 truncate">{session.user.email}</span>
-          <Button size="xs" variant="ghost" onClick={() => void signOut()} title="Sign out">Sign out</Button>
+          <Button size="xs" variant="ghost" onClick={() => void signOut()}>Sign out</Button>
         </div>
       </aside>
 
       <div className="admin-center">
         <header className="admin-topbar">
-          <div className="admin-breadcrumb">
-            <strong>{NAV.find((item) => item.id === section)?.label ?? "Workspace"}</strong>
-          </div>
-          <div className="admin-top-actions">
-            <Button size="sm" variant="outline" onClick={() => { window.location.href = "/developer"; }}>
-              Developer portal
-            </Button>
-          </div>
+          <div className="admin-breadcrumb"><strong>{NAV.find((item) => item.id === section)?.label ?? "Workspace"}</strong></div>
         </header>
-
         <div className="admin-content admin-scroll-area">
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {error ? <p className="m-4 text-sm text-destructive">{error}</p> : null}
 
           {section === "workspaces" ? (
-            <Card className="m-4">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base">Your workspaces</CardTitle>
-                <CardDescription>Select a workspace to see its projects.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="grid gap-2 md:grid-cols-3">
-                  {workspaces.map((workspace) => (
-                    <button
-                      key={workspace.id}
-                      onClick={() => { setWorkspaceId(workspace.id); setSection("projects"); }}
-                      className={`rounded-md border p-3 text-left text-sm transition-colors ${
-                        workspace.id === workspaceId ? "border-primary bg-primary/5" : "hover:bg-muted"
-                      }`}
-                    >
-                      {workspace.name}
-                    </button>
-                  ))}
-                </div>
-                {!workspaces.length ? <p className="text-sm text-muted-foreground">No workspace yet.</p> : null}
-                <form onSubmit={(event) => void createWorkspace(event)} className="flex gap-2">
-                  <Input value={workspaceName} onChange={(e) => setWorkspaceName(e.target.value)} placeholder="New workspace name" />
-                  <Button type="submit"><Plus /> Add workspace</Button>
-                </form>
-              </CardContent>
-            </Card>
+            <div className="m-4 grid gap-3 md:grid-cols-3">
+              {workspaces.map((workspace) => (
+                <Card
+                  key={workspace.id}
+                  className={`cursor-pointer ${workspace.id === workspaceId ? "border-primary" : ""}`}
+                  onClick={() => { setWorkspaceId(workspace.id); setSection("projects"); }}
+                >
+                  <CardHeader className="pb-2">
+                    <CardTitle className="text-base">{workspace.name}</CardTitle>
+                    <CardDescription>Workspace</CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex justify-end gap-1">
+                    <Button size="xs" variant="outline" onClick={(event) => { event.stopPropagation(); openEditor("edit-workspace", workspace.name, workspace.id); }}>Edit</Button>
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
           ) : null}
 
           {section === "projects" ? (
-            <Card className="m-4">
-              <CardHeader className="pb-3">
-                <CardTitle className="flex items-center gap-2 text-base"><FolderPlus /> Projects</CardTitle>
-                <CardDescription>
-                  {workspaces.find((item) => item.id === workspaceId)?.name ?? "No workspace selected"}
-                  {environments.length ? ` · ${environments.map((item) => item.name).join(", ")}` : ""}
-                </CardDescription>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                <div className="grid gap-2 md:grid-cols-2">
-                  {projects.map((project) => (
-                    <div key={project.id} className="flex flex-col gap-3 rounded-md border p-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <button className="text-base font-medium hover:underline" onClick={() => openProject(project)}>
-                          {project.name}
-                        </button>
-                        <Badge className={liveByProject[project.id] ? "badge-live" : "badge-draft"}>
-                          {liveByProject[project.id] ? "live" : "draft"}
-                        </Badge>
-                      </div>
-                      <p className="text-xs text-muted-foreground">{(apisByProject[project.id] ?? []).length} API(s)</p>
-                      <div className="flex gap-1">
-                        <Button size="xs" onClick={() => openProject(project)}>Open <ArrowRight /></Button>
-                        <Button size="xs" variant="outline" onClick={() => void renameProject(project)}>Rename</Button>
-                        <Button size="xs" variant="ghost" onClick={() => void deleteProject(project)}><Trash2 /></Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-                {!projects.length ? <p className="text-sm text-muted-foreground">No project in this workspace.</p> : null}
-                <form onSubmit={(event) => void createProject(event)} className="flex gap-2">
-                  <Input value={projectName} onChange={(e) => setProjectName(e.target.value)} placeholder="New project name" disabled={!workspaceId} />
-                  <Button type="submit" disabled={!workspaceId}><Plus /> Add project</Button>
-                </form>
-              </CardContent>
-            </Card>
+            <div className="m-4 grid gap-3 md:grid-cols-2">
+              {projects.map((project) => (
+                <Card key={project.id}>
+                  <CardHeader className="pb-2">
+                    <CardTitle className="flex items-center justify-between text-base">
+                      <button className="hover:underline" onClick={() => openProject(project)}>{project.name}</button>
+                      <Badge className={liveByProject[project.id] ? "badge-live" : "badge-draft"}>
+                        {liveByProject[project.id] ? "live" : "draft"}
+                      </Badge>
+                    </CardTitle>
+                    <CardDescription>{(apisByProject[project.id] ?? []).length} API(s)</CardDescription>
+                  </CardHeader>
+                  <CardContent className="flex gap-1">
+                    <Button size="xs" onClick={() => openProject(project)}>Open <ArrowRight /></Button>
+                    <Button size="xs" variant="outline" onClick={() => openEditor("edit-project", project.name)}>Edit</Button>
+                    <Button size="xs" variant="ghost" title={`Delete ${project.name}`} aria-label={`Delete ${project.name}`} onClick={() => void deleteProject(project)}><Trash2 /></Button>
+                  </CardContent>
+                </Card>
+              ))}
+              {!projects.length ? <p className="text-sm text-muted-foreground">No project in this workspace.</p> : null}
+            </div>
           ) : null}
 
           {section === "settings" ? (
-            <Card className="m-4">
-              <CardHeader>
-                <CardTitle className="text-base">Settings</CardTitle>
-                <CardDescription>Appearance and developer tools.</CardDescription>
-              </CardHeader>
-              <CardContent className="flex gap-2">
-                <Button onClick={() => { window.location.href = "/settings"; }}>Open settings</Button>
-                <Button variant="outline" onClick={() => { window.location.href = "/developer"; }}>Developer portal</Button>
-              </CardContent>
-            </Card>
+            <div className="m-4 max-w-lg">
+              <Card>
+                <CardHeader><CardTitle className="text-base">Settings</CardTitle></CardHeader>
+                <CardContent className="flex gap-2">
+                  <Button onClick={() => { window.location.href = "/settings"; }}>Open settings</Button>
+                  <Button variant="outline" onClick={() => { window.location.href = "/settings?tab=developer"; }}>Developer portal</Button>
+                </CardContent>
+              </Card>
+            </div>
           ) : null}
 
           {section === "account" ? (
-            <div className="m-4 flex flex-col gap-3">
+            <div className="m-4 max-w-lg">
               <Card>
-                <CardHeader>
-                  <CardTitle className="text-base">Account</CardTitle>
-                  <CardDescription>Your identity in this control plane.</CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <p className="font-medium">{session.user.name ?? "Studio user"}</p>
-                  <p className="text-sm text-muted-foreground">{session.user.email}</p>
+                <CardHeader><CardTitle className="text-base">Account</CardTitle></CardHeader>
+                <CardContent className="flex flex-col gap-3">
+                  <div>
+                    <p className="font-medium">{session.user.name ?? "Studio user"}</p>
+                    <p className="text-sm text-muted-foreground">{session.user.email}</p>
+                  </div>
+                  <Button variant="outline" onClick={() => { window.location.href = "/settings?tab=account"; }}>Manage account</Button>
                 </CardContent>
               </Card>
-              <Button variant="destructive" className="self-start" onClick={() => void signOut()}>Sign out</Button>
             </div>
           ) : null}
         </div>
       </div>
+
+      <Dialog open={editor !== null} onOpenChange={(open) => { if (!open) setEditor(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{editorTitle}</DialogTitle>
+            <DialogDescription>Enter a name. You can change it later.</DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(event) => void submitEditor(event)} className="flex flex-col gap-3">
+            <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Name" autoFocus />
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setEditor(null)}>Cancel</Button>
+              <Button type="submit" disabled={!name.trim()}>{editor === "create-workspace" || editor === "create-project" ? "Create" : "Save"}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </main>
   );
 }
