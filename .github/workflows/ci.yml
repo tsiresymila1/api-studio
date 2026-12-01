@@ -36,7 +36,7 @@ jobs:
       - uses: erlef/setup-beam@v1
         with:
           elixir-version: "1.17"
-          otp-version: "26"
+          otp-version: "27"
       - run: mix deps.get
         working-directory: runtimes/elixir
       - run: mix test

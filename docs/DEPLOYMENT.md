@@ -13,11 +13,11 @@ corepack enable && corepack prepare pnpm@10.0.0 --activate
 Installer ensuite :
 - **Node.js 20+** (22 recommandé) ;
 - **Rust / Cargo** (stable) via `rustup` ;
-- **Elixir 1.17+ / OTP 26+** (optionnel, pour le runtime Elixir) ; installer via `mise` :
+- **Elixir 1.17+ / OTP 27+** (optionnel, pour le runtime Elixir) ; installer via `mise` :
 
   ```bash
   curl https://mise.run | sh
-  mise use -g erlang@26
+  mise use -g erlang@27
   mise use -g elixir@1.17
   ```
 - **certbot** avec le plugin nginx pour le HTTPS.

@@ -9,7 +9,7 @@ Cette procédure installe API Studio à partir d'une archive ZIP, uniquement ave
 | Node.js | 20+ | control-plane et interface web |
 | pnpm | 10+ | gestion des dépendances JS |
 | Rust / Cargo | stable | runtime Rust (recommandé) |
-| Elixir + Erlang | Elixir 1.17+ (OTP 26+) | runtime Elixir (optionnel) |
+| Elixir + Erlang | Elixir 1.17+ (OTP 27+) | runtime Elixir (optionnel) |
 | zip / unzip | — | lecture de l'archive |
 | compilateur C (`cc`) | — | requis par certaines crates Rust (`quote`, `libc`) |
 
