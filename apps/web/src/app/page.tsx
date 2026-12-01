@@ -198,7 +198,7 @@ export default function StudioPage() {
   useEffect(() => {
     const path = window.location.pathname;
     if (path === "/" || path === "/?") {
-      router.replace("/home");
+      // Show landing page when no project selected
       return;
     }
     const wsMatch = path.match(/^\/ws\/([^/]+)\/project\/([^/]+)(?:\/([^/]+))?/);
@@ -615,51 +615,53 @@ export default function StudioPage() {
         </header>
 
         <div className="admin-content" ref={contentRef}>
-          {section === "workflows" ? (
-            <section className="admin-pane admin-workarea">
-              <WorkflowCanvas
-                nodes={nodes}
-                edges={edges}
-                selectedNodeId={selectedNodeId}
-                focusNodeId={focusNodeId}
-                onNodesChange={onNodesChange}
-                onEdgesChange={onEdgesChange}
-                onConnect={handleConnect}
-                onConnectionRejected={setNotice}
-                onSelectNode={setSelectedNodeId}
-                onAddNode={handleAddNode}
-                onDuplicate={handleDuplicate}
-                onDelete={handleDeleteNode}
-              />
-            </section>
-          ) : null}
-          {section === "endpoints" ? (
-            <section className="admin-pane admin-workarea admin-scroll-area">
-              <EndpointsSection
-                api={api}
-                endpointId={endpointId}
-                environment={environment}
-                versionTick={versionTick}
-                onSelect={setEndpointId}
-                onSave={saveApi}
-              />
-            </section>
-          ) : null}
-          {section === "access" ? (
-            <section className="admin-pane admin-workarea admin-scroll-area">
-              <AccessSection workspaceId={workspaceId} projectId={projectId} environment={environment} />
-            </section>
-          ) : null}
-          {section === "monitoring" ? (
-            <section className="admin-pane admin-workarea admin-pane-fixed">
-              <MonitoringSection workspaceId={workspaceId} events={events} />
-            </section>
-          ) : null}
-          {section === "automation" ? (
-            <section className="admin-pane admin-workarea">
-              <AutomationSection apiId={api?.id ?? null} workspaceId={workspaceId} />
-            </section>
-          ) : null}
+          <>
+              {section === "workflows" ? (
+                <section className="admin-pane admin-workarea">
+                  <WorkflowCanvas
+                    nodes={nodes}
+                    edges={edges}
+                    selectedNodeId={selectedNodeId}
+                    focusNodeId={focusNodeId}
+                    onNodesChange={onNodesChange}
+                    onEdgesChange={onEdgesChange}
+                    onConnect={handleConnect}
+                    onConnectionRejected={setNotice}
+                    onSelectNode={setSelectedNodeId}
+                    onAddNode={handleAddNode}
+                    onDuplicate={handleDuplicate}
+                    onDelete={handleDeleteNode}
+                  />
+                </section>
+              ) : null}
+              {section === "endpoints" ? (
+                <section className="admin-pane admin-workarea admin-scroll-area">
+                  <EndpointsSection
+                    api={api}
+                    endpointId={endpointId}
+                    environment={environment}
+                    versionTick={versionTick}
+                    onSelect={setEndpointId}
+                    onSave={saveApi}
+                  />
+                </section>
+              ) : null}
+              {section === "access" ? (
+                <section className="admin-pane admin-workarea admin-scroll-area">
+                  <AccessSection workspaceId={workspaceId} projectId={projectId} environment={environment} />
+                </section>
+              ) : null}
+              {section === "monitoring" ? (
+                <section className="admin-pane admin-workarea admin-pane-fixed">
+                  <MonitoringSection workspaceId={workspaceId} events={events} />
+                </section>
+              ) : null}
+              {section === "automation" ? (
+                <section className="admin-pane admin-workarea">
+                  <AutomationSection apiId={api?.id ?? null} workspaceId={workspaceId} />
+                </section>
+              ) : null}
+          </>
         </div>
 
         <footer className="admin-statusbar">
