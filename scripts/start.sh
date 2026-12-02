@@ -22,10 +22,12 @@ start_service() {
     control-api)
       nohup bash -c 'cd "$ROOT/apps/control-api" && exec env DATABASE_PATH=data/control-plane.sqlite PORT=8787 \
         RUST_RUNTIME_URL=http://localhost:8788 \
-        ELIXIR_RUNTIME_URL=http://localhost:8789 node src/index.ts' >"$logfile" 2>&1 &
+        ELIXIR_RUNTIME_URL=http://localhost:8789 \
+        INTERNAL_API_TOKEN=api-studio-dev-internal node src/index.ts' >"$logfile" 2>&1 &
       ;;
     rust)
       nohup env PORT=8788 CONTROL_PLANE_URL=http://localhost:8787 \
+        INTERNAL_API_TOKEN=api-studio-dev-internal \
         "$ROOT/runtimes/rust/target/debug/runtime-rust" >"$logfile" 2>&1 &
       ;;
     elixir)
@@ -34,7 +36,8 @@ start_service() {
         return
       fi
       nohup bash -c 'cd "$ROOT/runtimes/elixir" && exec env MIX_ENV=dev PORT=8789 \
-        CONTROL_PLANE_URL=http://localhost:8787 mix run --no-halt' >"$logfile" 2>&1 &
+        CONTROL_PLANE_URL=http://localhost:8787 \
+        INTERNAL_API_TOKEN=api-studio-dev-internal mix run --no-halt' >"$logfile" 2>&1 &
       ;;
     web)
       if [ -f "$ROOT/apps/web/.next/BUILD_ID" ]; then

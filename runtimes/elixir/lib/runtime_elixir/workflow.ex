@@ -370,6 +370,55 @@ defmodule RuntimeElixir.Workflow do
   # Nodes
   # ------------------------------------------------------------------
 
+  defp run_code(step, ctx) do
+    config = map_or_empty(plan_get(step, "config"))
+    source = Map.get(config, "source", "") || ""
+    timeout_ms =
+      case Map.get(config, "timeoutMs") || 50 do
+        value when is_integer(value) -> min(max(value, 1), 100)
+        _ -> 50
+      end
+
+    base = Application.get_env(:runtime_elixir, :control_plane_url, "http://localhost:8787")
+    token = System.get_env("INTERNAL_API_TOKEN", "")
+    payload = %{
+      "source" => source,
+      "timeoutMs" => timeout_ms,
+      "input" => %{
+        "body" => ctx.body,
+        "params" => ctx.params,
+        "headers" => ctx.headers,
+        "steps" => ctx.steps,
+        "datasets" => ctx.datasets
+      }
+    }
+    request = {
+      String.to_charlist(String.trim_trailing(base, "/") <> "/internal/code"),
+      [
+        {~c"x-api-studio-internal", String.to_charlist(token)},
+        {~c"content-type", ~c"application/json"}
+      ],
+      ~c"application/json",
+      Jason.encode!(payload)
+    }
+
+    case :httpc.request(:post, request, [{:timeout, timeout_ms + 2000}], body_format: :binary) do
+      {:ok, {{_, status, _}, _headers, response_body}} when status >= 200 and status < 300 ->
+        case Jason.decode(response_body) do
+          {:ok, %{"output" => output}} -> store_output(ctx, step, output)
+          _ -> stop_with(store_error(ctx, step, step_error("CODE_ERROR", "Invalid code service response")), 500, step_error("CODE_ERROR", "Invalid code service response"))
+        end
+
+      {:ok, {{_, status, _}, _headers, _body}} ->
+        error = step_error("CODE_ERROR", "code service returned #{status}")
+        stop_with(store_error(ctx, step, error), 500, error)
+
+      {:error, reason} ->
+        error = step_error("CODE_UNAVAILABLE", inspect(reason))
+        stop_with(store_error(ctx, step, error), 500, error)
+    end
+  end
+
   defp run_step(step, plan, ctx) do
     try do
       dispatch(step, plan, ctx)
@@ -398,7 +447,7 @@ defmodule RuntimeElixir.Workflow do
         run_http_request(step, ctx)
 
       "code" ->
-        store_output(ctx, step, Map.get(ctx, :body, %{}))
+        run_code(step, ctx)
 
       "http-response" ->
         run_http_response(step, ctx)

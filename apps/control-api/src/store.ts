@@ -841,6 +841,18 @@ export class Store {
         enabled INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS app_pages (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        slug TEXT NOT NULL,
+        name TEXT NOT NULL,
+        schema_id TEXT,
+        type TEXT NOT NULL,
+        config_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        UNIQUE (project_id, slug)
+      );
       CREATE TABLE IF NOT EXISTS attachments (
         id TEXT PRIMARY KEY,
         workspace_id TEXT NOT NULL,
@@ -1829,6 +1841,65 @@ export class Store {
     return this.db.prepare("DELETE FROM webhooks WHERE id = ?").run(id).changes > 0;
   }
 
+
+  createPage(input: {
+    workspaceId: string;
+    projectId: string;
+    slug: string;
+    name: string;
+    schemaId?: string | null;
+    type: string;
+    config?: Record<string, unknown>;
+  }): Record<string, unknown> {
+    const row = {
+      id: randomUUID(),
+      workspace_id: input.workspaceId,
+      project_id: input.projectId,
+      slug: input.slug,
+      name: input.name,
+      schema_id: input.schemaId ?? null,
+      type: input.type,
+      config: input.config ?? {},
+      created_at: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO app_pages (id, workspace_id, project_id, slug, name, schema_id, type, config_json, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(row.id, row.workspace_id, row.project_id, row.slug, row.name, row.schema_id ?? null, row.type, JSON.stringify(row.config), row.created_at);
+    return { id: row.id, slug: row.slug, name: row.name, schemaId: row.schema_id ?? null, type: row.type, createdAt: row.created_at };
+  }
+
+  listPages(projectId: string): Array<Record<string, unknown>> {
+    return (this.db.prepare("SELECT id, slug, name, schema_id, type, created_at FROM app_pages WHERE project_id = ? ORDER BY created_at").all(projectId) as Array<Record<string, unknown>>)
+      .map((row) => ({ id: row.id, slug: row.slug, name: row.name, schemaId: row.schema_id ?? null, type: row.type, createdAt: row.created_at }));
+  }
+
+  getPageBySlug(workspaceId: string, projectId: string, slug: string): Record<string, unknown> | null {
+    const row = this.db
+      .prepare("SELECT * FROM app_pages WHERE workspace_id = ? AND project_id = ? AND slug = ?")
+      .get(workspaceId, projectId, slug) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return {
+      id: row.id,
+      slug: row.slug,
+      name: row.name,
+      schemaId: row.schema_id ?? null,
+      type: row.type,
+      config: JSON.parse(String(row.config_json ?? "{}")),
+      createdAt: row.created_at,
+    };
+  }
+
+  getPage(id: string): Record<string, unknown> | null {
+    const row = this.db.prepare("SELECT * FROM app_pages WHERE id = ?").get(id) as Record<string, unknown> | undefined;
+    return row ? { ...row, config: JSON.parse(String(row.config_json ?? "{}")) } : null;
+  }
+
+  deletePage(id: string): boolean {
+    return this.db.prepare("DELETE FROM app_pages WHERE id = ?").run(id).changes > 0;
+  }
 
   createAttachment(input: {
     workspaceId: string;

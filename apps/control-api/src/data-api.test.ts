@@ -92,3 +92,33 @@ test("code executor runs a bounded transformation", async () => {
   assert.deepEqual(result.output, { greeting: "Hello Ada" });
   await assert.rejects(() => execute({ source: "while (true) {}", timeoutMs: 5, input: {} }));
 });
+
+test("relations can be expanded on list", async () => {
+  const { store, workspace, project } = setup();
+  try {
+    const conn = store.listConnections(project.id)[0]!;
+    const query = createDatabaseHandler(store, workspace.id);
+    await query({ connectionId: conn.id, sql: 'CREATE TABLE IF NOT EXISTS "companies" ("id" INTEGER PRIMARY KEY, "name" TEXT)' });
+    await query({ connectionId: conn.id, sql: 'CREATE TABLE IF NOT EXISTS "contacts_rel" ("id" INTEGER PRIMARY KEY, "name" TEXT, "company_id" INTEGER)' });
+    await query({ connectionId: conn.id, sql: 'INSERT INTO "companies" ("name") VALUES (?)', params: ["Acme"] });
+    await query({ connectionId: conn.id, sql: 'INSERT INTO "contacts_rel" ("name", "company_id") VALUES (?, ?)', params: ["Ada", 1] });
+    const companySchema = store.createSchema({
+      workspaceId: workspace.id, projectId: project.id, name: "companies", version: "1.0.0",
+      schemaJson: { type: "object", properties: { id: { type: "integer", primaryKey: true }, name: { type: "string" } } },
+    })!;
+    const contactSchema = store.createSchema({
+      workspaceId: workspace.id, projectId: project.id, name: "contacts_rel", version: "1.0.0",
+      schemaJson: { type: "object", properties: {
+        id: { type: "integer", primaryKey: true },
+        name: { type: "string" },
+        company_id: { type: "integer", relation: { schemaId: companySchema.id, field: "id" } },
+      } },
+    })!;
+    const ctx = createDataContext(store, workspace.id, project.id, "user-1", ["viewer"], contactSchema.id)!;
+    const rows = await listRecords(ctx, { expand: ["*"] }) as Array<Record<string, unknown>>;
+    const detail = rows[0]?.company_id_detail as Array<Record<string, unknown>>;
+    assert.equal(detail?.[0]?.name, "Acme");
+  } finally {
+    store.close();
+  }
+});

@@ -19,6 +19,7 @@ import {
   CirclePlay,
   CloudUpload,
   Database,
+  Globe2,
   KeyRound,
   LogOut,
   Route,
@@ -58,6 +59,7 @@ import { AutomationSection } from "../components/AutomationSection";
 import { ApiTree } from "../components/ApiTree";
 import { AuditPanel } from "../components/AuditPanel";
 import { EndpointEditor } from "../components/EndpointEditor";
+import { PagesSection } from "../components/PagesSection";
 import { DataSection } from "../components/DataSection";
 import { EventsPanel } from "../components/EventsPanel";
 import { NodeConfigPanel } from "../components/NodeConfigPanel";
@@ -99,7 +101,7 @@ const TABS: Array<{ id: RightTab; label: string; icon: typeof Settings2 }> = [
   { id: "audit", label: "Audit", icon: ScrollText },
 ];
 
-type Section = "endpoints" | "workflows" | "data" | "access" | "monitoring" | "automation" | "marketplace";
+type Section = "endpoints" | "workflows" | "data" | "access" | "monitoring" | "automation" | "marketplace" | "pages";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
   { id: "endpoints", label: "Endpoints", icon: Route },
@@ -109,6 +111,7 @@ const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
   { id: "monitoring", label: "Monitoring", icon: Activity },
   { id: "automation", label: "Automation", icon: Timer },
   { id: "marketplace", label: "Marketplace", icon: Store },
+  { id: "pages", label: "Pages", icon: Globe2 },
 ];
 
 export default function StudioPage() {
@@ -694,7 +697,12 @@ export default function StudioPage() {
                   <MonitoringSection workspaceId={workspaceId} events={events} />
                 </section>
               ) : null}
-              {section === "automation" ? (
+              {section === "pages" ? (
+            <section className="admin-pane admin-workarea">
+              <PagesSection projectId={projectId} workspaceId={workspaceId} />
+            </section>
+          ) : null}
+          {section === "automation" ? (
                 <section className="admin-pane admin-workarea">
                   <AutomationSection apiId={api?.id ?? null} workspaceId={workspaceId} />
                 </section>

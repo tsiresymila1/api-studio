@@ -90,10 +90,60 @@ function selectColumns(ctx: DataContext): string {
 
 export interface ListOptions {
   q?: string;
+  expand?: string[];
   sort?: string;
   order?: "asc" | "desc";
   limit?: number;
   offset?: number;
+}
+
+function relationMeta(ctx: DataContext, field: string): { schemaId: string; field: string } | null {
+  const meta = properties(ctx)[field]?.relation;
+  if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
+  const record = meta as Record<string, unknown>;
+  if (typeof record.schemaId !== "string" || !record.schemaId) return null;
+  return {
+    schemaId: record.schemaId,
+    field: typeof record.field === "string" && record.field ? record.field : "id",
+  };
+}
+
+async function expandRows(ctx: DataContext, rows: unknown[], fields: string[]): Promise<unknown[]> {
+  if (!fields.length) return rows;
+  const expandAll = fields.includes("*");
+  const names = expandAll ? Object.keys(properties(ctx)).filter((key) => relationMeta(ctx, key)) : fields;
+  for (const field of names) {
+    const meta = relationMeta(ctx, field);
+    if (!meta) continue;
+    const target = createDataContext(ctx.store, ctx.workspaceId, ctx.projectId, ctx.userId, ctx.userRoles, meta.schemaId);
+    if (!target) continue;
+    const ids = new Set<string>();
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const value = (row as Record<string, unknown>)[field];
+      const values = Array.isArray(value) ? value : [value];
+      for (const item of values) if (item !== null && item !== undefined) ids.add(String(item));
+    }
+    if (!ids.size) continue;
+    const list = [...ids];
+    const result = await ctx.query({
+      connectionId: target.connectionId,
+      sql: `SELECT ${selectColumns(target) || "*"} FROM ${quote(target.schemaName, target.driver)} WHERE ${quote(meta.field, target.driver)} IN (${list.map(() => "?").join(", ")})`,
+      params: list,
+    });
+    const byKey = new Map<string, unknown>();
+    for (const item of result.rows) {
+      if (item && typeof item === "object") byKey.set(String((item as Record<string, unknown>)[meta.field]), item);
+    }
+    for (const row of rows) {
+      if (!row || typeof row !== "object") continue;
+      const record = row as Record<string, unknown>;
+      const value = record[field];
+      const values = Array.isArray(value) ? value : [value];
+      record[`${field}_detail`] = values.map((item) => (item === null || item === undefined ? null : byKey.get(String(item)) ?? null));
+    }
+  }
+  return rows;
 }
 
 export async function listRecords(ctx: DataContext, options: ListOptions = {}): Promise<unknown[]> {
@@ -122,10 +172,10 @@ export async function listRecords(ctx: DataContext, options: ListOptions = {}): 
     sql: `SELECT ${selectColumns(ctx) || "*"} FROM ${quote(ctx.schemaName, ctx.driver)}${where}${order}${pagination}`,
     params,
   });
-  return result.rows;
+  return expandRows(ctx, result.rows, options.expand ?? []);
 }
 
-export async function getRecord(ctx: DataContext, id: string | number): Promise<unknown | null> {
+export async function getRecord(ctx: DataContext, id: string | number, expand: string[] = []): Promise<unknown | null> {
   const owner = ownerClause(ctx);
   const clauses = [`${quote(primaryKey(ctx), ctx.driver)} = ?`];
   const params: unknown[] = [id];
@@ -135,7 +185,8 @@ export async function getRecord(ctx: DataContext, id: string | number): Promise<
     sql: `SELECT ${selectColumns(ctx) || "*"} FROM ${quote(ctx.schemaName, ctx.driver)} WHERE ${clauses.join(" AND ")} LIMIT 1`,
     params,
   });
-  return result.rows[0] ?? null;
+  const rows = await expandRows(ctx, result.rows, expand);
+  return rows[0] ?? null;
 }
 
 export function validateRecord(ctx: DataContext, body: unknown, partial = false): SchemaValidationIssue[] {

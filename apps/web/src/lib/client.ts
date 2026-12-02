@@ -584,10 +584,27 @@ export const client = {
     },
   },
 
+  pages: {
+    list: (projectId: string) =>
+      request<Array<{ id: string; slug: string; name: string; schemaId: string | null; type: string; createdAt: string }>>(
+        `/projects/${encodeURIComponent(projectId)}/pages`,
+      ),
+    create: (projectId: string, input: { slug: string; name: string; schemaId?: string | null; type?: string }) =>
+      request<{ id: string }>(`/projects/${encodeURIComponent(projectId)}/pages`, { method: "POST", body: input }),
+    remove: (id: string) => request<null>(`/pages/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    public: (workspaceId: string, projectId: string, slug: string) =>
+      request<{
+        page: { name: string; slug: string; type: string };
+        schema: Record<string, unknown> | null;
+        records: unknown[];
+      }>(`/public/${encodeURIComponent(workspaceId)}/${encodeURIComponent(projectId)}/${encodeURIComponent(slug)}`),
+  },
+
   data: {
-    list: (schemaId: string, options?: { q?: string; sort?: string; order?: string; limit?: number; offset?: number }) => {
+    list: (schemaId: string, options?: { q?: string; expand?: string; sort?: string; order?: string; limit?: number; offset?: number }) => {
       const params = new URLSearchParams();
       if (options?.q) params.set("q", options.q);
+      if (options?.expand) params.set("expand", options.expand);
       if (options?.sort) params.set("sort", options.sort);
       if (options?.order) params.set("order", options.order);
       if (options?.limit) params.set("limit", String(options.limit));

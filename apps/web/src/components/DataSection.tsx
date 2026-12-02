@@ -29,6 +29,7 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
   const [schemaId, setSchemaId] = useState<string | null>(null);
   const [records, setRecords] = useState<unknown[]>([]);
   const [query, setQuery] = useState("");
+  const [expandRelations, setExpandRelations] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -58,10 +59,10 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
 
   const loadRecords = useCallback(async () => {
     if (!schemaId) { setRecords([]); return; }
-    const result = await client.data.list(schemaId, { q: query || undefined, limit: 200 });
+    const result = await client.data.list(schemaId, { q: query || undefined, expand: expandRelations ? "*" : undefined, limit: 200 });
     if (result.ok) setRecords(result.data);
     else setError(failureMessage(result.error));
-  }, [schemaId, query]);
+  }, [schemaId, query, expandRelations]);
 
   const loadAttachments = useCallback(async () => {
     if (!workspaceId) return;
@@ -158,6 +159,12 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
             </div>
           ) : (
             <>
+              <div className="flex items-center gap-2">
+                <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-foreground">
+                  <input type="checkbox" checked={expandRelations} onChange={(event) => setExpandRelations(event.target.checked)} />
+                  Expand relations
+                </label>
+              </div>
               <div className="relative max-w-sm">
                 <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                 <Input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search records…" className="pl-9" />
@@ -185,7 +192,16 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
                           const relation = properties[key]?.relation;
                           return (
                             <TableCell key={key} className="max-w-60 truncate">
-                              {relation ? <Badge variant="outline">{String(raw ?? "—")}</Badge> : String(raw ?? "—")}
+                              {relation ? (
+                                <span className="flex items-center gap-1">
+                                  <Badge variant="outline">{String(raw ?? "—")}</Badge>
+                                  {expandRelations && raw !== undefined && raw !== null ? (
+                                    <span className="truncate text-muted-foreground">
+                                      {JSON.stringify((record as Record<string, unknown>)[`${key}_detail`] ?? null).slice(0, 60)}
+                                    </span>
+                                  ) : null}
+                                </span>
+                              ) : String(raw ?? "—")}
                             </TableCell>
                           );
                         })}

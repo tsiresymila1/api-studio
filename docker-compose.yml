@@ -24,6 +24,7 @@ services:
       DATABASE_PATH: /data/control-plane.sqlite
       RUST_RUNTIME_URL: http://rust-runtime:8788
       ELIXIR_RUNTIME_URL: http://elixir-runtime:8789
+      INTERNAL_API_TOKEN: api-studio-dev-internal
     ports:
       - "8787:8787"
     volumes:
@@ -38,6 +39,7 @@ services:
     environment:
       PORT: "8788"
       CONTROL_PLANE_URL: http://control-api:8787
+      INTERNAL_API_TOKEN: api-studio-dev-internal
     ports:
       - "8788:8788"
     depends_on:
@@ -50,6 +52,7 @@ services:
     environment:
       PORT: "8789"
       CONTROL_PLANE_URL: http://control-api:8787
+      INTERNAL_API_TOKEN: api-studio-dev-internal
     ports:
       - "8789:8789"
     depends_on:

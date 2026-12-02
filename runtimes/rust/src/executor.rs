@@ -406,6 +406,71 @@ fn parse_body(bytes: &bytes::Bytes) -> Value {
     }
 }
 
+async fn run_code(step: &RuntimeStep, ctx: &mut ExecutionContext) {
+    let source = step
+        .config
+        .get("source")
+        .and_then(|value| value.as_str())
+        .unwrap_or("");
+    let timeout_ms = step
+        .config
+        .get("timeoutMs")
+        .and_then(|value| value.as_u64())
+        .unwrap_or(50)
+        .clamp(1, 100);
+    let base = std::env::var("CONTROL_PLANE_URL").unwrap_or_else(|_| "http://localhost:8787".to_string());
+    let token = std::env::var("INTERNAL_API_TOKEN").unwrap_or_default();
+    let payload = json!({
+        "source": source,
+        "timeoutMs": timeout_ms,
+        "input": {
+            "body": ctx.body,
+            "params": ctx.params,
+            "headers": ctx.headers,
+            "steps": ctx.steps,
+            "datasets": ctx.datasets,
+        }
+    });
+    let client = match reqwest::Client::builder()
+        .timeout(std::time::Duration::from_millis(timeout_ms + 2000))
+        .build()
+    {
+        Ok(client) => client,
+        Err(error) => {
+            let failure = step_error("CODE_UNAVAILABLE", error.to_string());
+            store_error(ctx, &step.id, failure.clone());
+            stop_with(ctx, 500, failure, json_headers());
+            return;
+        }
+    };
+    let response = client
+        .post(format!("{}/internal/code", base.trim_end_matches('/')))
+        .header("x-api-studio-internal", token)
+        .json(&payload)
+        .send()
+        .await;
+    match response {
+        Ok(response) if response.status().is_success() => match response.json::<Value>().await {
+            Ok(value) => store_output(ctx, &step.id, value.get("output").cloned().unwrap_or(Value::Null)),
+            Err(error) => {
+                let failure = step_error("CODE_ERROR", error.to_string());
+                store_error(ctx, &step.id, failure.clone());
+                stop_with(ctx, 500, failure, json_headers());
+            }
+        },
+        Ok(response) => {
+            let failure = step_error("CODE_ERROR", format!("code service returned {}", response.status()));
+            store_error(ctx, &step.id, failure.clone());
+            stop_with(ctx, 500, failure, json_headers());
+        }
+        Err(error) => {
+            let failure = step_error("CODE_UNAVAILABLE", error.to_string());
+            store_error(ctx, &step.id, failure.clone());
+            stop_with(ctx, 500, failure, json_headers());
+        }
+    }
+}
+
 async fn run_http_request(step: &RuntimeStep, ctx: &mut ExecutionContext) {
     let raw_method = step
         .config
@@ -598,9 +663,7 @@ async fn run_step(
         "database-query" => run_database_query(step, ctx),
         "http-request" => run_http_request(step, ctx).await,
         "http-response" => run_http_response(step, ctx),
-        // Code steps are normally executed by the control plane. If one reaches
-        // this runtime, expose the current body rather than failing the plan.
-        "code" => store_output(ctx, &step.id, ctx.body.clone()),
+        "code" => run_code(step, ctx).await,
         other => {
             let error = step_error("UNKNOWN_NODE_TYPE", format!("Unknown node type: {}", other));
             store_error(ctx, &step.id, error.clone());

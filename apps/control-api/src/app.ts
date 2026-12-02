@@ -1319,7 +1319,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
             : process.env.RUNTIME_URL);
       let result: ExecutionResult | null = null;
       const needsControlPlaneStep = plan.steps.some(
-        (step) => step.type === "code" || (step.type === "database-query" && typeof step.config?.connectionId === "string" && step.config.connectionId !== ""),
+        (step) => step.type === "database-query" && typeof step.config?.connectionId === "string" && step.config.connectionId !== "",
       );
       if (!needsControlPlaneStep && (runtime !== "local" || options.runtimeUrl) && runtimeUrl) {
         result = await proxyExecute(runtimeUrl, id, body, request, plan);
@@ -2498,6 +2498,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
         const offset = Number(c.req.query("offset") ?? 0);
         return c.json(await listRecords(ctx, {
           q: c.req.query("q") ?? undefined,
+          expand: (c.req.query("expand") ?? "").split(",").map((value) => value.trim()).filter(Boolean),
           sort: c.req.query("sort") ?? undefined,
           order: c.req.query("order") === "desc" ? "desc" : "asc",
           limit: Number.isFinite(limit) ? limit : 100,
@@ -2534,7 +2535,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     async (c) => {
       const ctx = dataContext(c);
       if (!ctx) return jsonError(c, 409, "No database connection is configured for this project.");
-      const record = await getRecord(ctx, c.req.param("recordId"));
+      const record = await getRecord(ctx, c.req.param("recordId"), (c.req.query("expand") ?? "").split(",").map((value) => value.trim()).filter(Boolean));
       return record ? c.json(record) : jsonError(c, 404, "Record not found.");
     },
   );
@@ -2564,6 +2565,74 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       return (await deleteRecord(ctx, c.req.param("recordId")))
         ? c.body(null, 204)
         : jsonError(c, 404, "Record not found.");
+    },
+  );
+
+  app.get(
+    "/projects/:id/pages",
+    auth,
+    requireProjectRole(...ROLE_SETS.read),
+    (c) => c.json(store.listPages(c.req.param("id"))),
+  );
+
+  app.post(
+    "/projects/:id/pages",
+    auth,
+    requireProjectRole(...ROLE_SETS.projectWrite),
+    async (c) => {
+      const body = (await readJson(c)) ?? {};
+      const input = isRecord(body) ? body : {};
+      if (typeof input.slug !== "string" || !/^[a-z0-9-]+$/.test(input.slug)) {
+        return jsonError(c, 422, "slug must contain lowercase letters, numbers and dashes.");
+      }
+      if (typeof input.name !== "string" || !input.name.trim()) return jsonError(c, 422, "name is required.");
+      if (input.schemaId !== undefined && input.schemaId !== null && typeof input.schemaId !== "string") {
+        return jsonError(c, 422, "schemaId must be a string.");
+      }
+      const project = store.getProject(c.req.param("id"))!;
+      return c.json(store.createPage({
+        workspaceId: project.workspace_id,
+        projectId: project.id,
+        slug: input.slug,
+        name: input.name.trim(),
+        schemaId: typeof input.schemaId === "string" ? input.schemaId : null,
+        type: typeof input.type === "string" ? input.type : "list",
+        config: isRecord(input.config) ? input.config : {},
+      }), 201);
+    },
+  );
+
+  app.delete(
+    "/pages/:id",
+    auth,
+    async (c) => {
+      const page = store.getPage(c.req.param("id"));
+      if (!page) return jsonError(c, 404, "Page not found.");
+      const authContext = c.get("auth")!;
+      const role = authContext.memberships.find((item) => item.workspace_id === page.workspace_id)?.role;
+      if (!role || !ROLE_SETS.projectWrite.includes(role)) return jsonError(c, 403, "Insufficient permissions.");
+      return store.deletePage(c.req.param("id"))
+        ? c.body(null, 204)
+        : jsonError(c, 404, "Page not found.");
+    },
+  );
+
+  app.get(
+    "/public/:workspaceId/:projectId/:slug",
+    async (c) => {
+      const page = store.getPageBySlug(c.req.param("workspaceId"), c.req.param("projectId"), c.req.param("slug"));
+      if (!page) return jsonError(c, 404, "Page not found.");
+      const schemaId = typeof page.schemaId === "string" ? page.schemaId : null;
+      let records: unknown[] = [];
+      let schema: unknown = null;
+      if (schemaId) {
+        const ctx = createDataContext(store, c.req.param("workspaceId"), c.req.param("projectId"), "public", ["viewer"], schemaId);
+        if (ctx) {
+          schema = ctx.schemaJson;
+          records = await listRecords(ctx, { limit: 200 });
+        }
+      }
+      return c.json({ page, schema, records });
     },
   );
 
