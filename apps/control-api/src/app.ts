@@ -42,6 +42,7 @@ import {
 } from "./consumer-auth.ts";
 import { createDatabaseHandler } from "./database.ts";
 import { createCodeExecutor } from "./code-executor.ts";
+import { createCrmTemplate } from "./crm-template.ts";
 import {
   createDataContext,
   setQueryFactory,
@@ -2568,6 +2569,29 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     },
   );
 
+  app.post(
+    "/projects/:id/templates/crm",
+    auth,
+    requireProjectRole(...ROLE_SETS.projectWrite),
+    async (c) => {
+      const project = store.getProject(c.req.param("id"))!;
+      const connection = store.listConnections(project.id).find((item) => item.type === "database");
+      if (!connection) return jsonError(c, 409, "Add a database connection first (Access → Integrations).");
+      try {
+        const result = await createCrmTemplate(
+          store,
+          project.workspace_id,
+          project.id,
+          createDatabaseHandler(store, project.workspace_id),
+          connection.id,
+        );
+        return c.json(result, 201);
+      } catch (error) {
+        return jsonError(c, 500, error instanceof Error ? error.message : "Template installation failed.");
+      }
+    },
+  );
+
   app.get(
     "/projects/:id/pages",
     auth,
@@ -2597,7 +2621,10 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
         name: input.name.trim(),
         schemaId: typeof input.schemaId === "string" ? input.schemaId : null,
         type: typeof input.type === "string" ? input.type : "list",
-        config: isRecord(input.config) ? input.config : {},
+        config: {
+          ...(isRecord(input.config) ? input.config : {}),
+          ...(typeof input.writeToken === "string" && input.writeToken ? { writeToken: input.writeToken } : {}),
+        },
       }), 201);
     },
   );
@@ -2617,6 +2644,64 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     },
   );
 
+  const publicWriteContext = (c: AppContext, write: boolean) => {
+    const page = store.getPageBySlug(c.req.param("workspaceId"), c.req.param("projectId"), c.req.param("slug"));
+    if (!page) return { error: jsonError(c, 404, "Page not found.") } as const;
+    const config = page.config && typeof page.config === "object" ? page.config as Record<string, unknown> : {};
+    const token = config.writeToken;
+    if (write && (typeof token !== "string" || !token || c.req.header("x-page-token") !== token)) {
+      return { error: jsonError(c, 401, "A valid page token is required.") } as const;
+    }
+    if (typeof page.schemaId !== "string" || !page.schemaId) {
+      return { error: jsonError(c, 409, "This page has no linked schema.") } as const;
+    }
+    const ctx = createDataContext(
+      store, c.req.param("workspaceId"), c.req.param("projectId"), "public", ["developer"], page.schemaId,
+    );
+    if (!ctx) return { error: jsonError(c, 409, "No database connection is configured.") } as const;
+    return { ctx } as const;
+  };
+
+  app.post(
+    "/public/:workspaceId/:projectId/:slug/records",
+    async (c) => {
+      const resolved = publicWriteContext(c, true);
+      if ("error" in resolved) return resolved.error;
+      const body = await readJson(c);
+      const issues = validateRecord(resolved.ctx, body);
+      if (issues.length) return jsonError(c, 422, "Invalid record.", issues as never);
+      try {
+        return c.json(await createRecord(resolved.ctx, body), 201);
+      } catch (error) {
+        return jsonError(c, 500, error instanceof Error ? error.message : "Insert failed.");
+      }
+    },
+  );
+
+  app.put(
+    "/public/:workspaceId/:projectId/:slug/records/:recordId",
+    async (c) => {
+      const resolved = publicWriteContext(c, true);
+      if ("error" in resolved) return resolved.error;
+      const body = await readJson(c);
+      const issues = validateRecord(resolved.ctx, body, true);
+      if (issues.length) return jsonError(c, 422, "Invalid record.", issues as never);
+      const record = await updateRecord(resolved.ctx, c.req.param("recordId"), body);
+      return record ? c.json(record) : jsonError(c, 404, "Record not found.");
+    },
+  );
+
+  app.delete(
+    "/public/:workspaceId/:projectId/:slug/records/:recordId",
+    async (c) => {
+      const resolved = publicWriteContext(c, true);
+      if ("error" in resolved) return resolved.error;
+      return (await deleteRecord(resolved.ctx, c.req.param("recordId")))
+        ? c.body(null, 204)
+        : jsonError(c, 404, "Record not found.");
+    },
+  );
+
   app.get(
     "/public/:workspaceId/:projectId/:slug",
     async (c) => {
@@ -2632,7 +2717,12 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
           records = await listRecords(ctx, { limit: 200 });
         }
       }
-      return c.json({ page, schema, records });
+      const safePage = { ...page } as Record<string, unknown>;
+      if (safePage.config && typeof safePage.config === "object") {
+        const { writeToken: _hidden, ...rest } = safePage.config as Record<string, unknown>;
+        safePage.config = rest;
+      }
+      return c.json({ page: safePage, schema, records });
     },
   );
 

@@ -22,6 +22,8 @@ export function PagesSection({ projectId, workspaceId }: { projectId: string | n
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [schemaId, setSchemaId] = useState("");
+  const [type, setType] = useState("list");
+  const [writeToken, setWriteToken] = useState("");
   const [error, setError] = useState("");
 
   const load = useCallback(async () => {
@@ -43,9 +45,10 @@ export function PagesSection({ projectId, workspaceId }: { projectId: string | n
       name: name.trim(),
       slug: slug.trim(),
       schemaId: schemaId || null,
-      type: "list",
+      type,
+      ...(writeToken ? { writeToken } : {}),
     });
-    if (result.ok) { setOpen(false); setName(""); setSlug(""); await load(); }
+    if (result.ok) { setOpen(false); setName(""); setSlug(""); setWriteToken(""); await load(); }
     else setError(failureMessage(result.error));
   };
 
@@ -113,11 +116,22 @@ export function PagesSection({ projectId, workspaceId }: { projectId: string | n
               <Input id="page-slug" value={slug} onChange={(event) => setSlug(event.target.value)} placeholder="contacts" required />
             </div>
             <div className="flex flex-col gap-1">
+              <Label htmlFor="page-type">Type</Label>
+              <select id="page-type" className="select" value={type} onChange={(event) => setType(event.target.value)}>
+                <option value="list">List (read only)</option>
+                <option value="form">Form (create records)</option>
+              </select>
+            </div>
+            <div className="flex flex-col gap-1">
               <Label htmlFor="page-schema">Schema</Label>
               <select id="page-schema" className="select" value={schemaId} onChange={(event) => setSchemaId(event.target.value)}>
                 <option value="">No schema</option>
                 {schemas.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
               </select>
+            </div>
+            <div className="flex flex-col gap-1">
+              <Label htmlFor="page-token">Write token (optional, for form submissions)</Label>
+              <Input id="page-token" value={writeToken} onChange={(event) => setWriteToken(event.target.value)} placeholder="shared secret" />
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>

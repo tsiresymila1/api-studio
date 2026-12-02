@@ -600,6 +600,11 @@ export const client = {
       }>(`/public/${encodeURIComponent(workspaceId)}/${encodeURIComponent(projectId)}/${encodeURIComponent(slug)}`),
   },
 
+  templates: {
+    crm: (projectId: string) =>
+      request<{ schemas: string[]; pages: string[] }>(`/projects/${encodeURIComponent(projectId)}/templates/crm`, { method: "POST" }),
+  },
+
   data: {
     list: (schemaId: string, options?: { q?: string; expand?: string; sort?: string; order?: string; limit?: number; offset?: number }) => {
       const params = new URLSearchParams();

@@ -150,6 +150,17 @@ export default function HomePage() {
     else setError(failureMessage(result.error));
   };
 
+  const installCrm = async () => {
+    const target = projects[0]?.id;
+    if (!target) return;
+    const result = await client.templates.crm(target);
+    if (result.ok) {
+      setError("");
+      await loadProjects();
+      window.location.href = `/ws/${workspaceId}/project/${target}/data`;
+    } else setError(failureMessage(result.error));
+  };
+
   const signOut = async () => {
     await client.auth.logout();
     router.replace("/auth/login");
@@ -226,9 +237,14 @@ export default function HomePage() {
                 </p>
               </div>
               {section === "projects" ? (
-                <Button size="sm" onClick={() => openEditor("create-project")} disabled={!workspaceId}>
-                  <Plus /> New project
-                </Button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={() => void installCrm()} disabled={!projects.length}>
+                    <Sparkles /> New CRM app
+                  </Button>
+                  <Button size="sm" onClick={() => openEditor("create-project")} disabled={!workspaceId}>
+                    <Plus /> New project
+                  </Button>
+                </div>
               ) : null}
             </div>
 

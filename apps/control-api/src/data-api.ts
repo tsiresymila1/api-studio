@@ -101,48 +101,67 @@ function relationMeta(ctx: DataContext, field: string): { schemaId: string; fiel
   const meta = properties(ctx)[field]?.relation;
   if (!meta || typeof meta !== "object" || Array.isArray(meta)) return null;
   const record = meta as Record<string, unknown>;
-  if (typeof record.schemaId !== "string" || !record.schemaId) return null;
+  let schemaId = typeof record.schemaId === "string" ? record.schemaId : "";
+  if (!schemaId && typeof record.name === "string") {
+    schemaId = ctx.store.listSchemas(ctx.projectId).find((item) => item.name === record.name)?.id ?? "";
+  }
+  if (!schemaId) return null;
   return {
-    schemaId: record.schemaId,
+    schemaId,
     field: typeof record.field === "string" && record.field ? record.field : "id",
   };
+}
+
+async function expandOne(
+  ctx: DataContext,
+  rows: unknown[],
+  path: string[],
+): Promise<unknown[]> {
+  if (!path.length || path.length > 5) return rows;
+  const field = path[0]!;
+  const meta = relationMeta(ctx, field);
+  if (!meta) return rows;
+  const target = createDataContext(ctx.store, ctx.workspaceId, ctx.projectId, ctx.userId, ctx.userRoles, meta.schemaId);
+  if (!target) return rows;
+  const ids = new Set<string>();
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const value = (row as Record<string, unknown>)[field];
+    const values = Array.isArray(value) ? value : [value];
+    for (const item of values) if (item !== null && item !== undefined) ids.add(String(item));
+  }
+  if (!ids.size) return rows;
+  const list = [...ids];
+  const result = await ctx.query({
+    connectionId: target.connectionId,
+    sql: `SELECT ${selectColumns(target) || "*"} FROM ${quote(target.schemaName, target.driver)} WHERE ${quote(meta.field, target.driver)} IN (${list.map(() => "?").join(", ")})`,
+    params: list,
+  });
+  const byKey = new Map<string, unknown>();
+  for (const item of result.rows) {
+    if (item && typeof item === "object") byKey.set(String((item as Record<string, unknown>)[meta.field]), item);
+  }
+  const details: unknown[] = [];
+  for (const row of rows) {
+    if (!row || typeof row !== "object") continue;
+    const record = row as Record<string, unknown>;
+    const value = record[field];
+    const values = Array.isArray(value) ? value : [value];
+    const items = values.map((item) => (item === null || item === undefined ? null : byKey.get(String(item)) ?? null));
+    record[`${field}_detail`] = items;
+    details.push(...items.filter((item) => item !== null));
+  }
+  if (path.length > 1 && details.length) await expandOne(target, details, path.slice(1));
+  return rows;
 }
 
 async function expandRows(ctx: DataContext, rows: unknown[], fields: string[]): Promise<unknown[]> {
   if (!fields.length) return rows;
   const expandAll = fields.includes("*");
-  const names = expandAll ? Object.keys(properties(ctx)).filter((key) => relationMeta(ctx, key)) : fields;
-  for (const field of names) {
-    const meta = relationMeta(ctx, field);
-    if (!meta) continue;
-    const target = createDataContext(ctx.store, ctx.workspaceId, ctx.projectId, ctx.userId, ctx.userRoles, meta.schemaId);
-    if (!target) continue;
-    const ids = new Set<string>();
-    for (const row of rows) {
-      if (!row || typeof row !== "object") continue;
-      const value = (row as Record<string, unknown>)[field];
-      const values = Array.isArray(value) ? value : [value];
-      for (const item of values) if (item !== null && item !== undefined) ids.add(String(item));
-    }
-    if (!ids.size) continue;
-    const list = [...ids];
-    const result = await ctx.query({
-      connectionId: target.connectionId,
-      sql: `SELECT ${selectColumns(target) || "*"} FROM ${quote(target.schemaName, target.driver)} WHERE ${quote(meta.field, target.driver)} IN (${list.map(() => "?").join(", ")})`,
-      params: list,
-    });
-    const byKey = new Map<string, unknown>();
-    for (const item of result.rows) {
-      if (item && typeof item === "object") byKey.set(String((item as Record<string, unknown>)[meta.field]), item);
-    }
-    for (const row of rows) {
-      if (!row || typeof row !== "object") continue;
-      const record = row as Record<string, unknown>;
-      const value = record[field];
-      const values = Array.isArray(value) ? value : [value];
-      record[`${field}_detail`] = values.map((item) => (item === null || item === undefined ? null : byKey.get(String(item)) ?? null));
-    }
-  }
+  const paths = expandAll
+    ? Object.keys(properties(ctx)).filter((key) => relationMeta(ctx, key)).map((key) => [key])
+    : fields.map((field) => field.split(".").filter(Boolean));
+  for (const path of paths) await expandOne(ctx, rows, path);
   return rows;
 }
 

@@ -122,3 +122,21 @@ test("relations can be expanded on list", async () => {
     store.close();
   }
 });
+
+test("CRM template creates schemas, sample records and pages", async () => {
+  const { store, workspace, project } = setup();
+  try {
+    const connection = store.listConnections(project.id)[0]!;
+    const result = await (
+      await import("./crm-template.ts")
+    ).createCrmTemplate(store, workspace.id, project.id, createDatabaseHandler(store, workspace.id), connection.id);
+    assert.ok(result.schemas.length >= 3);
+    assert.deepEqual(result.pages, ["contacts", "new-contact", "deals"]);
+    const deals = store.listSchemas(project.id).find((item) => item.name === "deals")!;
+    const ctx = createDataContext(store, workspace.id, project.id, "user-1", ["viewer"], deals.id)!;
+    const rows = await listRecords(ctx);
+    assert.ok(rows.length >= 2);
+  } finally {
+    store.close();
+  }
+});
