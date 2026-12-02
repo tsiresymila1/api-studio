@@ -49,7 +49,8 @@ export type WorkflowNodeType =
   | "transform"
   | "database-query"
   | "http-request"
-  | "http-response";
+  | "http-response"
+  | "code";
 
 export interface WorkflowNode {
   id: string;
@@ -87,6 +88,9 @@ export {
 
 export { executePlan } from "./executor.ts";
 export type {
+  CodeExecutionRequest,
+  CodeExecutionResult,
+  CodeExecutor,
   DatabaseQueryHandler,
   DatabaseQueryRequest,
   DatabaseQueryResult,

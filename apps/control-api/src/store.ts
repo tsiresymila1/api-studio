@@ -841,6 +841,17 @@ export class Store {
         enabled INTEGER NOT NULL DEFAULT 1,
         created_at TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS attachments (
+        id TEXT PRIMARY KEY,
+        workspace_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        schema_name TEXT NOT NULL,
+        record_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        mime TEXT NOT NULL,
+        data TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS market_apps (
         id TEXT PRIMARY KEY,
         workspace_id TEXT NOT NULL,
@@ -1818,6 +1829,40 @@ export class Store {
     return this.db.prepare("DELETE FROM webhooks WHERE id = ?").run(id).changes > 0;
   }
 
+
+  createAttachment(input: {
+    workspaceId: string;
+    projectId: string;
+    schemaName: string;
+    recordId: string;
+    filename: string;
+    mime: string;
+    data: string;
+  }): Record<string, unknown> {
+    const row = {
+      id: randomUUID(),
+      ...input,
+      created_at: new Date().toISOString(),
+    };
+    this.db
+      .prepare(
+        `INSERT INTO attachments (id, workspace_id, project_id, schema_name, record_id, filename, mime, data, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      )
+      .run(row.id, row.workspace_id, row.project_id, row.schema_name, row.record_id, row.filename, row.mime, row.data, row.created_at);
+    return { id: row.id, filename: row.filename, mime: row.mime, createdAt: row.created_at };
+  }
+
+  listAttachments(workspaceId: string, recordId?: string): Array<Record<string, unknown>> {
+    const rows = (recordId
+      ? this.db.prepare("SELECT id, filename, mime, created_at FROM attachments WHERE workspace_id = ? AND record_id = ? ORDER BY created_at DESC").all(workspaceId, recordId)
+      : this.db.prepare("SELECT id, filename, mime, created_at FROM attachments WHERE workspace_id = ? ORDER BY created_at DESC").all(workspaceId)) as Array<Record<string, unknown>>;
+    return rows.map((row) => ({ id: row.id, filename: row.filename, mime: row.mime, createdAt: row.created_at }));
+  }
+
+  deleteAttachment(id: string): boolean {
+    return this.db.prepare("DELETE FROM attachments WHERE id = ?").run(id).changes > 0;
+  }
 
   installApp(workspaceId: string, key: string): Record<string, unknown> {
     const row = {

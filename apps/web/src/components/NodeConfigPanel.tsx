@@ -146,6 +146,12 @@ export function NodeConfigPanel({
         </p>
       ) : null}
 
+      {node.data.nodeType === "code" ? (
+        <p className="text-[11px] text-muted-foreground">
+          Available: <code>body</code>, <code>params</code>, <code>headers</code>, <code>steps</code>, <code>datasets</code>. Write <code>return &#123; ... &#125;</code>.
+        </p>
+      ) : null}
+
       {jsonMode ? (
         <JsonEditor
           label="Node configuration (JSON)"

@@ -519,3 +519,19 @@ test("validate node enforces a JSON schema on the request body", async () => {
   assert.equal(bad.status, 422);
   assert.equal((bad.steps.validate as { error?: { code?: string } }).error?.code, "SCHEMA_VALIDATION_FAILED");
 });
+
+test("code node delegates to the injected code executor", async () => {
+  const plan = makePlan([
+    step("trigger", "http-trigger", {}, "code"),
+    step("code", "code", { source: "return { total: body.price * 2 }", timeoutMs: 20 }, "response"),
+    step("response", "http-response", { status: 200, bodyTemplate: "{{steps.code.output}}" }),
+  ]);
+  const result = await executePlan(plan, { body: { price: 21 } }, {
+    codeExecutor: async ({ source, input }) => {
+      assert.equal(source, "return { total: body.price * 2 }");
+      return { output: { total: (input.body as { price: number }).price * 2 } };
+    },
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(result.body, { total: 42 });
+});

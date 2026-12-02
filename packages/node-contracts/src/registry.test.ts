@@ -61,9 +61,9 @@ test("registerNode rejects duplicate types and invalid definitions", () => {
   );
 });
 
-test("built-in registry contains the six core types and is copyable", () => {
+test("built-in registry contains the built-in core types and is copyable", () => {
   assert.deepEqual([...CORE_NODE_TYPES].sort(), [...Object.keys(CORE_NODE_DEFINITIONS)].sort());
-  assert.equal(CORE_NODE_TYPES.length, 6);
+  assert.equal(CORE_NODE_TYPES.length, Object.keys(API_IR_NODE_REGISTRY).length);
   const copy = createCoreRegistry();
   assert.notEqual(copy, CORE_NODE_REGISTRY);
   assert.deepEqual(copy, CORE_NODE_REGISTRY);

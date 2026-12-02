@@ -584,6 +584,36 @@ export const client = {
     },
   },
 
+  data: {
+    list: (schemaId: string, options?: { q?: string; sort?: string; order?: string; limit?: number; offset?: number }) => {
+      const params = new URLSearchParams();
+      if (options?.q) params.set("q", options.q);
+      if (options?.sort) params.set("sort", options.sort);
+      if (options?.order) params.set("order", options.order);
+      if (options?.limit) params.set("limit", String(options.limit));
+      if (options?.offset) params.set("offset", String(options.offset));
+      const query = params.toString();
+      return request<unknown[]>(`/schemas/${encodeURIComponent(schemaId)}/records${query ? `?${query}` : ""}`);
+    },
+    get: (schemaId: string, recordId: string) =>
+      request<unknown>(`/schemas/${encodeURIComponent(schemaId)}/records/${encodeURIComponent(recordId)}`),
+    create: (schemaId: string, body: unknown) =>
+      request<unknown>(`/schemas/${encodeURIComponent(schemaId)}/records`, { method: "POST", body }),
+    update: (schemaId: string, recordId: string, body: unknown) =>
+      request<unknown>(`/schemas/${encodeURIComponent(schemaId)}/records/${encodeURIComponent(recordId)}`, { method: "PUT", body }),
+    remove: (schemaId: string, recordId: string) =>
+      request<null>(`/schemas/${encodeURIComponent(schemaId)}/records/${encodeURIComponent(recordId)}`, { method: "DELETE" }),
+    attachments: {
+      list: (workspaceId: string, recordId?: string) =>
+        request<Array<{ id: string; filename: string; mime: string; createdAt: string }>>(
+          `/attachments?workspaceId=${encodeURIComponent(workspaceId)}${recordId ? `&recordId=${encodeURIComponent(recordId)}` : ""}`,
+        ),
+      upload: (input: { schemaId: string; recordId: string; filename: string; mime: string; data: string }) =>
+        request<{ id: string }>("/attachments", { method: "POST", body: input }),
+      remove: (id: string) => request<null>(`/attachments/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    },
+  },
+
   marketplace: {
     list: (workspaceId?: string) =>
       request<{

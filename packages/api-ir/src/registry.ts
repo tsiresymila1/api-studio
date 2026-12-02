@@ -94,6 +94,17 @@ export const NODE_REGISTRY: Record<WorkflowNodeType, NodeDefinition> = {
       { name: "bodyTemplate", type: "string", required: false, default: "" },
     ],
   },
+  "code": {
+    label: "Code",
+    description: "Runs a small sandboxed JavaScript transformation.",
+    inputs: ["in"],
+    outputs: ["next"],
+    defaultConfig: { source: "", timeoutMs: 50 },
+    configFields: [
+      { name: "source", type: "string", required: true, default: "" },
+      { name: "timeoutMs", type: "number", required: false, default: 50 },
+    ],
+  },
   "http-response": {
     label: "HTTP Response",
     description: "Terminates the workflow by sending the configured status and body back to the caller.",

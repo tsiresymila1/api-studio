@@ -133,6 +133,13 @@ function validateNodeConfig(node: WorkflowNode, issues: ValidationIssue[]): void
     }
   }
 
+  if (node.type === "code") {
+    if (config.source !== undefined && typeof config.source !== "string") report("source", "source must be a string.");
+    if (config.timeoutMs !== undefined && (typeof config.timeoutMs !== "number" || config.timeoutMs < 1 || config.timeoutMs > 100)) {
+      report("timeoutMs", "timeoutMs must be between 1 and 100.");
+    }
+  }
+
   if (node.type === "validate") {
     const rules = config.rules;
     if (rules !== undefined && rules !== null && !Array.isArray(rules)) {

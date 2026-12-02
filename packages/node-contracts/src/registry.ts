@@ -36,6 +36,7 @@ const CATEGORY_BY_TYPE: Record<WorkflowNodeType, NodeCategory> = {
   "database-query": "database",
   "http-request": "integration",
   "http-response": "response",
+  code: "logic",
 };
 
 const EXECUTE_BY_TYPE: Record<WorkflowNodeType, string> = {
@@ -51,6 +52,8 @@ const EXECUTE_BY_TYPE: Record<WorkflowNodeType, string> = {
     "Calls an external endpoint; emits `next` with status/headers/body or `error` on failure.",
   "http-response":
     "Terminal node: renders configured status/headers/body and stops execution.",
+  code:
+    "Runs a bounded sandboxed JavaScript transformation and emits `next` with its output.",
 };
 
 function clone<T>(value: T): T {
@@ -115,6 +118,7 @@ export const CORE_NODE_DEFINITIONS: Record<WorkflowNodeType, NodeDefinition> = {
   "database-query": adaptDefinition("database-query"),
   "http-request": adaptDefinition("http-request"),
   "http-response": adaptDefinition("http-response"),
+  code: adaptDefinition("code"),
 };
 
 export const CORE_NODE_TYPES = Object.keys(CORE_NODE_DEFINITIONS) as WorkflowNodeType[];

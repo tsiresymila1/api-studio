@@ -41,6 +41,18 @@ import {
   verifyConsumerToken,
 } from "./consumer-auth.ts";
 import { createDatabaseHandler } from "./database.ts";
+import { createCodeExecutor } from "./code-executor.ts";
+import {
+  createDataContext,
+  setQueryFactory,
+  listRecords,
+  getRecord,
+  createRecord,
+  updateRecord,
+  deleteRecord,
+  validateRecord,
+} from "./data-api.ts";
+import { validateJsonSchema } from "./json-schema.ts";
 import { alterTableStatements, createTableStatement } from "./schema-sql.ts";
 import { dispatchWebhooks, runDueSchedules } from "./automation.ts";
 import { findApp, MARKET_APPS } from "./marketplace.ts";
@@ -413,6 +425,8 @@ function applyBodySchema<T extends RuntimePlan>(plan: T, endpoint: EndpointDefin
   return { ...plan, steps };
 }
 
+setQueryFactory(createDatabaseHandler);
+
 export function createApp(store: Store, options: CreateAppOptions = {}) {
   const app = new Hono<AppEnv>();
   /** In-memory SSE subscribers, notified after every persisted event. */
@@ -736,6 +750,26 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     }),
   );
 
+  app.post("/internal/code", async (c) => {
+    const token = process.env.INTERNAL_API_TOKEN;
+    if (!token || c.req.header("x-api-studio-internal") !== token) {
+      return jsonError(c, 404, "Not found.");
+    }
+    const body = (await readJson(c)) ?? {};
+    const input = isRecord(body) ? body : {};
+    if (typeof input.source !== "string") return jsonError(c, 422, "source is required.");
+    try {
+      const result = await createCodeExecutor()({
+        source: input.source,
+        timeoutMs: Math.min(Math.max(Number(input.timeoutMs ?? 50) || 50, 1), 100),
+        input: isRecord(input.input) ? input.input : {},
+      });
+      return c.json(result);
+    } catch (error) {
+      return jsonError(c, 422, error instanceof Error ? error.message : "Code execution failed.");
+    }
+  });
+
   app.get("/health", (c) => c.json({ ok: true }));
 
   /* APIs belong to a workspace/project and every route is role-gated. */
@@ -893,6 +927,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     const startedAt = performance.now();
     const result = await executePlan(applyBodySchema(compiled.plan, endpoint), request, {
       database: createDatabaseHandler(store, record.workspace_id ?? null),
+      codeExecutor: createCodeExecutor(),
     });
     const environment = canonicalEnvironment(
       input.environment ?? c.req.query("environment") ?? "development",
@@ -1196,6 +1231,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     let status = 500;
     let errorCode: string | null = "EXECUTION_ERROR";
     let runtime = "local";
+    let codeFallback = false;
     let endpointId: string | undefined =
       typeof body.endpointId === "string" && body.endpointId !== ""
         ? body.endpointId
@@ -1282,9 +1318,13 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
             ? process.env.ELIXIR_RUNTIME_URL ?? "http://localhost:8789"
             : process.env.RUNTIME_URL);
       let result: ExecutionResult | null = null;
-      if ((runtime !== "local" || options.runtimeUrl) && runtimeUrl) {
+      const needsControlPlaneStep = plan.steps.some(
+        (step) => step.type === "code" || (step.type === "database-query" && typeof step.config?.connectionId === "string" && step.config.connectionId !== ""),
+      );
+      if (!needsControlPlaneStep && (runtime !== "local" || options.runtimeUrl) && runtimeUrl) {
         result = await proxyExecute(runtimeUrl, id, body, request, plan);
       }
+      if (needsControlPlaneStep) codeFallback = true;
       if (!result && explicitRuntime !== "local") {
         status = 502;
         errorCode = "RUNTIME_UNAVAILABLE";
@@ -1296,6 +1336,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
       }
       result ??= await executePlan(plan, request, {
         database: createDatabaseHandler(store, apiRecord.workspace_id ?? null),
+        codeExecutor: createCodeExecutor(),
       });
 
       emit({
@@ -1466,6 +1507,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     const headers = new Headers(response.headers);
     headers.set("x-request-id", requestId);
     headers.set("x-api-studio-runtime", runtime);
+    if (codeFallback) headers.set("x-api-studio-code-fallback", "1");
     if (/\bgzip\b/i.test(c.req.header("accept-encoding") ?? "")) {
       const text = await response.clone().text();
       if (text.length > 1024) {
@@ -2412,8 +2454,167 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
         version,
         schemaJson: schemaJson as Record<string, unknown>,
       })!;
+      const connection = store.listConnections(project.id).find((item) => item.type === "database");
+      if (connection) {
+        const driver = String(connection.config.driver ?? "sqlite") as "sqlite" | "postgres" | "mysql";
+        try {
+          await createDatabaseHandler(store, project.workspace_id)({
+            connectionId: connection.id,
+            sql: createTableStatement(name, schemaJson as Record<string, unknown>, driver),
+          });
+        } catch (error) {
+          return jsonError(c, 500, `Schema saved but table creation failed: ${error instanceof Error ? error.message : "unknown error"}`);
+        }
+      }
       auditProject(c, project, "schema.created", `schema:${created.id}`);
       return c.json(created, 201);
+    },
+  );
+
+  /** Generated CRUD over the table described by a JSON schema. */
+  const dataContext = (c: AppContext) => {
+    const authContext = c.get("auth")!;
+    const schema = store.getSchema(c.req.param("id"))!;
+    const role = authContext.memberships.find((item) => item.workspace_id === schema.workspace_id)?.role ?? "viewer";
+    return createDataContext(
+      store,
+      schema.workspace_id,
+      schema.project_id,
+      authContext.user.id,
+      [role],
+      schema.id,
+    );
+  };
+
+  app.get(
+    "/schemas/:id/records",
+    auth,
+    requireSchemaRole(...ROLE_SETS.read),
+    async (c) => {
+      const ctx = dataContext(c);
+      if (!ctx) return jsonError(c, 409, "No database connection is configured for this project.");
+      try {
+        const limit = Number(c.req.query("limit") ?? 100);
+        const offset = Number(c.req.query("offset") ?? 0);
+        return c.json(await listRecords(ctx, {
+          q: c.req.query("q") ?? undefined,
+          sort: c.req.query("sort") ?? undefined,
+          order: c.req.query("order") === "desc" ? "desc" : "asc",
+          limit: Number.isFinite(limit) ? limit : 100,
+          offset: Number.isFinite(offset) ? offset : 0,
+        }));
+      } catch (error) {
+        return jsonError(c, 500, error instanceof Error ? error.message : "Query failed.");
+      }
+    },
+  );
+
+  app.post(
+    "/schemas/:id/records",
+    auth,
+    requireSchemaRole(...ROLE_SETS.projectWrite),
+    async (c) => {
+      const ctx = dataContext(c);
+      if (!ctx) return jsonError(c, 409, "No database connection is configured for this project.");
+      const body = await readJson(c);
+      const issues = validateRecord(ctx, body);
+      if (issues.length) return jsonError(c, 422, "Invalid record.", issues as never);
+      try {
+        return c.json(await createRecord(ctx, body), 201);
+      } catch (error) {
+        return jsonError(c, 500, error instanceof Error ? error.message : "Insert failed.");
+      }
+    },
+  );
+
+  app.get(
+    "/schemas/:id/records/:recordId",
+    auth,
+    requireSchemaRole(...ROLE_SETS.read),
+    async (c) => {
+      const ctx = dataContext(c);
+      if (!ctx) return jsonError(c, 409, "No database connection is configured for this project.");
+      const record = await getRecord(ctx, c.req.param("recordId"));
+      return record ? c.json(record) : jsonError(c, 404, "Record not found.");
+    },
+  );
+
+  app.put(
+    "/schemas/:id/records/:recordId",
+    auth,
+    requireSchemaRole(...ROLE_SETS.projectWrite),
+    async (c) => {
+      const ctx = dataContext(c);
+      if (!ctx) return jsonError(c, 409, "No database connection is configured for this project.");
+      const body = await readJson(c);
+      const issues = validateRecord(ctx, body, true);
+      if (issues.length) return jsonError(c, 422, "Invalid record.", issues as never);
+      const record = await updateRecord(ctx, c.req.param("recordId"), body);
+      return record ? c.json(record) : jsonError(c, 404, "Record not found.");
+    },
+  );
+
+  app.delete(
+    "/schemas/:id/records/:recordId",
+    auth,
+    requireSchemaRole(...ROLE_SETS.projectWrite),
+    async (c) => {
+      const ctx = dataContext(c);
+      if (!ctx) return jsonError(c, 409, "No database connection is configured for this project.");
+      return (await deleteRecord(ctx, c.req.param("recordId")))
+        ? c.body(null, 204)
+        : jsonError(c, 404, "Record not found.");
+    },
+  );
+
+  app.post(
+    "/attachments",
+    auth,
+    async (c) => {
+      const authContext = c.get("auth")!;
+      const body = (await readJson(c)) ?? {};
+      const input = isRecord(body) ? body : {};
+      const schema = typeof input.schemaId === "string" ? store.getSchema(input.schemaId) : null;
+      if (!schema) return jsonError(c, 404, "Schema not found.");
+      const role = authContext.memberships.find((item) => item.workspace_id === schema.workspace_id)?.role;
+      if (!role || !ROLE_SETS.projectWrite.includes(role)) return jsonError(c, 403, "Insufficient permissions.");
+      if (typeof input.recordId !== "string" || typeof input.filename !== "string" || typeof input.data !== "string") {
+        return jsonError(c, 422, "recordId, filename and data are required.");
+      }
+      if (input.data.length > 2_000_000) return jsonError(c, 413, "File too large.");
+      return c.json(store.createAttachment({
+        workspaceId: schema.workspace_id,
+        projectId: schema.project_id,
+        schemaName: schema.name,
+        recordId: input.recordId,
+        filename: input.filename,
+        mime: typeof input.mime === "string" ? input.mime : "application/octet-stream",
+        data: input.data,
+      }), 201);
+    },
+  );
+
+  app.get(
+    "/attachments",
+    auth,
+    async (c) => {
+      const authContext = c.get("auth")!;
+      const workspaceId = c.req.query("workspaceId");
+      if (!workspaceId) return jsonError(c, 422, "workspaceId is required.");
+      const role = authContext.memberships.find((item) => item.workspace_id === workspaceId)?.role;
+      if (!role || !ROLE_SETS.read.includes(role)) return jsonError(c, 403, "Insufficient permissions.");
+      return c.json(store.listAttachments(workspaceId, c.req.query("recordId") ?? undefined));
+    },
+  );
+
+  app.delete(
+    "/attachments/:id",
+    auth,
+    async (c) => {
+      const authContext = c.get("auth")!;
+      return store.deleteAttachment(c.req.param("id"))
+        ? c.body(null, 204)
+        : jsonError(c, 404, "Attachment not found.");
     },
   );
 

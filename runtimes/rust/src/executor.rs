@@ -598,6 +598,9 @@ async fn run_step(
         "database-query" => run_database_query(step, ctx),
         "http-request" => run_http_request(step, ctx).await,
         "http-response" => run_http_response(step, ctx),
+        // Code steps are normally executed by the control plane. If one reaches
+        // this runtime, expose the current body rather than failing the plan.
+        "code" => store_output(ctx, &step.id, ctx.body.clone()),
         other => {
             let error = step_error("UNKNOWN_NODE_TYPE", format!("Unknown node type: {}", other));
             store_error(ctx, &step.id, error.clone());

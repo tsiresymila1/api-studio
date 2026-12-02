@@ -40,6 +40,7 @@ const NODE_ICONS: Record<WorkflowNodeType, typeof Zap> = {
   "database-query": Database,
   "http-request": Globe2,
   "http-response": Send,
+  code: Braces,
 };
 
 function StudioNodeView({ data, selected }: NodeProps<StudioNode>) {

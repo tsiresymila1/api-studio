@@ -7,7 +7,7 @@ export interface SchemaIssue {
   message: string;
 }
 
-function quote(identifier: string, driver: DatabaseDriver): string {
+export function quote(identifier: string, driver: DatabaseDriver): string {
   if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(identifier)) {
     throw new Error(`Invalid SQL identifier: ${identifier}`);
   }
@@ -55,6 +55,7 @@ export function createTableStatement(
     if (required.includes(key) || property.primaryKey === true) parts.push("NOT NULL");
     columns.push(parts.join(" "));
   }
+  if (schema["x-owner"] === true) columns.push(`${quote("owner_id", driver)} TEXT`);
   if (columns.length === 0) throw new Error("The schema has no properties to model.");
   return `CREATE TABLE IF NOT EXISTS ${quote(name, driver)} (\n  ${columns.join(",\n  ")}\n)`;
 }
@@ -82,6 +83,9 @@ export function alterTableStatements(
     if (property.unique === true) parts.push("UNIQUE");
     if (required.includes(key)) parts.push("NOT NULL");
     statements.push(`ALTER TABLE ${quote(name, driver)} ADD COLUMN ${parts.join(" ")}`);
+  }
+  if (schema["x-owner"] === true && !existing.has("owner_id")) {
+    statements.push(`ALTER TABLE ${quote(name, driver)} ADD COLUMN ${quote("owner_id", driver)} TEXT`);
   }
   return statements;
 }

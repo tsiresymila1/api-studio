@@ -18,6 +18,7 @@ import {
   Store,
   CirclePlay,
   CloudUpload,
+  Database,
   KeyRound,
   LogOut,
   Route,
@@ -57,6 +58,7 @@ import { AutomationSection } from "../components/AutomationSection";
 import { ApiTree } from "../components/ApiTree";
 import { AuditPanel } from "../components/AuditPanel";
 import { EndpointEditor } from "../components/EndpointEditor";
+import { DataSection } from "../components/DataSection";
 import { EventsPanel } from "../components/EventsPanel";
 import { NodeConfigPanel } from "../components/NodeConfigPanel";
 import { OpenApiPanel } from "../components/OpenApiPanel";
@@ -97,11 +99,12 @@ const TABS: Array<{ id: RightTab; label: string; icon: typeof Settings2 }> = [
   { id: "audit", label: "Audit", icon: ScrollText },
 ];
 
-type Section = "endpoints" | "workflows" | "access" | "monitoring" | "automation" | "marketplace";
+type Section = "endpoints" | "workflows" | "data" | "access" | "monitoring" | "automation" | "marketplace";
 
 const SECTIONS: Array<{ id: Section; label: string; icon: typeof Route }> = [
   { id: "endpoints", label: "Endpoints", icon: Route },
   { id: "workflows", label: "Workflows", icon: Workflow },
+  { id: "data", label: "Data", icon: Database },
   { id: "access", label: "Access", icon: ShieldCheck },
   { id: "monitoring", label: "Monitoring", icon: Activity },
   { id: "automation", label: "Automation", icon: Timer },
@@ -479,7 +482,7 @@ export default function StudioPage() {
         </div>
         <nav className="admin-nav" aria-label="Main navigation">
           <div className="admin-nav-label">Build</div>
-          {SECTIONS.slice(0, 2).map((item) => (
+          {SECTIONS.slice(0, 3).map((item) => (
             <button
               key={item.id}
               className={`admin-nav-item ${section === item.id ? "active" : ""}`}
@@ -492,7 +495,7 @@ export default function StudioPage() {
             </button>
           ))}
           <div className="admin-nav-label">Manage</div>
-          {SECTIONS.slice(2, 4).map((item) => (
+          {SECTIONS.slice(3, 5).map((item) => (
             <button
               key={item.id}
               className={`admin-nav-item ${section === item.id ? "active" : ""}`}
@@ -506,7 +509,7 @@ export default function StudioPage() {
             </button>
           ))}
           <div className="admin-nav-label">Extend</div>
-          {SECTIONS.slice(4).map((item) => (
+          {SECTIONS.slice(5).map((item) => (
             <button
               key={item.id}
               className={`admin-nav-item ${section === item.id ? "active" : ""}`}
@@ -676,7 +679,12 @@ export default function StudioPage() {
                   />
                 </section>
               ) : null}
-              {section === "access" ? (
+              {section === "data" ? (
+            <section className="admin-pane admin-workarea admin-scroll-area">
+              <DataSection projectId={projectId} workspaceId={workspaceId} />
+            </section>
+          ) : null}
+          {section === "access" ? (
                 <section className="admin-pane admin-workarea admin-scroll-area">
                   <AccessSection workspaceId={workspaceId} projectId={projectId} environment={environment} />
                 </section>

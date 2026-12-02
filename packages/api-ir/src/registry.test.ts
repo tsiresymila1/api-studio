@@ -15,6 +15,7 @@ const NODE_TYPES: WorkflowNodeType[] = [
   "database-query",
   "http-request",
   "http-response",
+  "code",
 ];
 
 const EXPECTED_PORTS: Record<
@@ -27,6 +28,7 @@ const EXPECTED_PORTS: Record<
   "database-query": { inputs: ["in"], outputs: ["next", "empty"] },
   "http-request": { inputs: ["in"], outputs: ["next", "error"] },
   "http-response": { inputs: ["in"], outputs: [] },
+  code: { inputs: ["in"], outputs: ["next"] },
 };
 
 const EXPECTED_DEFAULTS: Record<WorkflowNodeType, Record<string, unknown>> = {
@@ -36,9 +38,10 @@ const EXPECTED_DEFAULTS: Record<WorkflowNodeType, Record<string, unknown>> = {
   "database-query": { connectionId: "", sql: "", params: [], table: "", operation: "find", filter: {}, data: {} },
   "http-request": { method: "GET", url: "", headers: {}, bodyTemplate: "" },
   "http-response": { status: 200, bodyTemplate: "" },
+  code: { source: "", timeoutMs: 50 },
 };
 
-test("registry exposes exactly the six documented node types", () => {
+test("registry exposes exactly the documented node types", () => {
   assert.deepEqual(Object.keys(NODE_REGISTRY).sort(), [...NODE_TYPES].sort());
 });
 

@@ -397,6 +397,9 @@ defmodule RuntimeElixir.Workflow do
       "http-request" ->
         run_http_request(step, ctx)
 
+      "code" ->
+        store_output(ctx, step, Map.get(ctx, :body, %{}))
+
       "http-response" ->
         run_http_response(step, ctx)
 

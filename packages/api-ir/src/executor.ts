@@ -35,11 +35,25 @@ export type DatabaseQueryHandler = (
   request: DatabaseQueryRequest,
 ) => Promise<DatabaseQueryResult>;
 
+export interface CodeExecutionRequest {
+  source: string;
+  timeoutMs: number;
+  input: Record<string, unknown>;
+}
+
+export interface CodeExecutionResult {
+  output: unknown;
+}
+
+export type CodeExecutor = (request: CodeExecutionRequest) => Promise<CodeExecutionResult>;
+
 export interface ExecutionOptions {
   /** Injection point for tests; otherwise the ambient `fetch` is used. */
   fetchImpl?: typeof fetch;
   /** Server-side handler for real database-query nodes. Secrets never leave the control plane. */
   database?: DatabaseQueryHandler;
+  /** Server-side handler for `code` nodes. */
+  codeExecutor?: CodeExecutor;
 }
 
 interface StepError {
@@ -442,6 +456,45 @@ function validateJsonSchema(
   return issues;
 }
 
+async function runCode(step: RuntimeStep, ctx: ExecutionContext, options: ExecutionOptions): Promise<void> {
+  const config = step.config ?? {};
+  const source = typeof config.source === "string" ? config.source : "";
+  if (!source.trim()) {
+    const error: StepError = { code: "CODE_INVALID", message: "The code step has no source." };
+    storeError(ctx, step, error);
+    stopWith(ctx, 422, error);
+    return;
+  }
+  if (!options.codeExecutor) {
+    const error: StepError = { code: "CODE_UNAVAILABLE", message: "No code runtime is available in this executor." };
+    storeError(ctx, step, error);
+    stopWith(ctx, 500, error);
+    return;
+  }
+  const timeoutMs = Math.min(Math.max(Number(config.timeoutMs ?? 50) || 50, 1), 100);
+  try {
+    const result = await options.codeExecutor({
+      source,
+      timeoutMs,
+      input: {
+        body: ctx.body,
+        params: ctx.params,
+        headers: ctx.headers,
+        steps: ctx.steps,
+        datasets: ctx.datasets,
+      },
+    });
+    storeOutput(ctx, step, result.output);
+  } catch (error) {
+    const failure: StepError = {
+      code: "CODE_ERROR",
+      message: error instanceof Error ? error.message : "Code execution failed.",
+    };
+    storeError(ctx, step, failure);
+    stopWith(ctx, 500, failure);
+  }
+}
+
 function runValidate(step: RuntimeStep, ctx: ExecutionContext): void {
   const config = step.config ?? {};
   if (isRecord(config.schema)) {
@@ -740,6 +793,9 @@ async function runStep(
       return;
     case "validate":
       runValidate(step, ctx);
+      return;
+    case "code":
+      await runCode(step, ctx, options);
       return;
     case "transform":
       runTransform(step, ctx);
