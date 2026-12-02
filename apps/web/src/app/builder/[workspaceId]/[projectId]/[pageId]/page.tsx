@@ -35,10 +35,33 @@ export default function PageBuilder() {
 
   const selectedWidget = widgets.find((item) => item.id === selected) ?? null;
 
-  const add = (type: WidgetType) => {
+  const add = (type: WidgetType, index?: number) => {
     const widget = createWidget(type);
-    setWidgets((current) => [...current, widget]);
+    setWidgets((current) => {
+      const next = [...current];
+      next.splice(index ?? next.length, 0, widget);
+      return next;
+    });
     setSelected(widget.id);
+  };
+
+  const moveTo = (id: string, index: number) => {
+    setWidgets((current) => {
+      const from = current.findIndex((item) => item.id === id);
+      if (from < 0) return current;
+      const next = [...current];
+      const [item] = next.splice(from, 1);
+      next.splice(from < index ? index - 1 : index, 0, item!);
+      return next;
+    });
+  };
+
+  const handleDrop = (event: React.DragEvent, index: number) => {
+    event.preventDefault();
+    const type = event.dataTransfer.getData("application/x-widget-type") as WidgetType;
+    const id = event.dataTransfer.getData("application/x-widget-id");
+    if (type && WIDGETS[type]) add(type, index);
+    else if (id) moveTo(id, index);
   };
 
   const move = (index: number, delta: number) => {
@@ -101,7 +124,9 @@ export default function PageBuilder() {
                   .map(([type, definition]) => (
                     <button
                       key={type}
-                      className="rounded-md border px-3 py-2 text-left text-xs hover:bg-muted"
+                      draggable
+                      onDragStart={(event) => event.dataTransfer.setData("application/x-widget-type", type)}
+                      className="cursor-grab rounded-md border px-3 py-2 text-left text-xs hover:bg-muted active:cursor-grabbing"
                       onClick={() => add(type)}
                     >
                       {definition.label}
@@ -113,11 +138,19 @@ export default function PageBuilder() {
         </aside>
 
         <section className="min-w-0 flex-1 overflow-y-auto p-6">
-          <div className="mx-auto max-w-3xl space-y-3">
+          <div
+            className="mx-auto max-w-3xl space-y-3"
+            onDragOver={(event) => event.preventDefault()}
+            onDrop={(event) => handleDrop(event, widgets.length)}
+          >
             {widgets.map((widget, index) => (
               <div
                 key={widget.id}
-                className={`group relative cursor-pointer rounded-lg border p-3 transition-colors ${selected === widget.id ? "border-primary bg-primary/5" : "bg-background hover:border-primary/40"}`}
+                draggable
+                onDragStart={(event) => event.dataTransfer.setData("application/x-widget-id", widget.id)}
+                onDragOver={(event) => event.preventDefault()}
+                onDrop={(event) => { event.stopPropagation(); handleDrop(event, index); }}
+                className={`group relative cursor-grab rounded-lg border p-3 transition-colors active:cursor-grabbing ${selected === widget.id ? "border-primary bg-primary/5" : "bg-background hover:border-primary/40"}`}
                 onClick={() => setSelected(widget.id)}
               >
                 <div className="absolute right-2 top-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
