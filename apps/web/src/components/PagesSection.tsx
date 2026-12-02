@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ExternalLink, FilePlus2, Globe, Trash2 } from "lucide-react";
+import { ExternalLink, FilePlus2, Globe, Pencil, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -85,6 +85,13 @@ export function PagesSection({ projectId, workspaceId }: { projectId: string | n
                   <Button
                     size="xs"
                     variant="outline"
+                    onClick={() => { window.location.href = `/builder/${workspaceId}/${projectId}/${page.id}`; }}
+                  >
+                    <Pencil /> Edit
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="ghost"
                     onClick={() => { window.open(`/p/${workspaceId}/${projectId}/${page.slug}`, "_blank"); }}
                   >
                     <ExternalLink /> Open

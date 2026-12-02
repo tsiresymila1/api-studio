@@ -2629,6 +2629,37 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
     },
   );
 
+  app.get(
+    "/pages/:id",
+    auth,
+    async (c) => {
+      const page = store.getPage(c.req.param("id"));
+      if (!page) return jsonError(c, 404, "Page not found.");
+      const authContext = c.get("auth")!;
+      const role = authContext.memberships.find((item) => item.workspace_id === page.workspace_id)?.role;
+      if (!role || !ROLE_SETS.read.includes(role)) return jsonError(c, 403, "Insufficient permissions.");
+      return c.json(page);
+    },
+  );
+
+  app.put(
+    "/pages/:id",
+    auth,
+    async (c) => {
+      const page = store.getPage(c.req.param("id"));
+      if (!page) return jsonError(c, 404, "Page not found.");
+      const authContext = c.get("auth")!;
+      const role = authContext.memberships.find((item) => item.workspace_id === page.workspace_id)?.role;
+      if (!role || !ROLE_SETS.projectWrite.includes(role)) return jsonError(c, 403, "Insufficient permissions.");
+      const body = (await readJson(c)) ?? {};
+      const input = isRecord(body) ? body : {};
+      const config = input.config;
+      if (!isRecord(config)) return jsonError(c, 422, "config must be an object.");
+      const existing = page.config && typeof page.config === "object" ? page.config as Record<string, unknown> : {};
+      return c.json(store.updatePage(page.id as string, { ...existing, ...config })!);
+    },
+  );
+
   app.delete(
     "/pages/:id",
     auth,

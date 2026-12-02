@@ -19,9 +19,10 @@ Auth, rôles, API keys/JWT, workspaces/projets, connexions SQLite/Postgres/MySQL
 
 ## Non-objectifs
 
-- Générateur de pages public React (le portail développeur reste l'API publique).
-- Moteur de workflow visuel complet pour les relations (jointures avancées) — seulement des références par ID.
+- Éditeur visuel drag & drop complet (l'éditeur livré est un canvas à widgets avec palette, réglages et templates).
+- Jointures SQL multi-niveaux sont livrées ; les relations circulaires restent limitées à 5 niveaux.
 - Éditeur de code avec coloration syntaxique riche (textarea suffit).
+- Pages publiques éditables en mode WYSIWYG complet (drag & drop libre, responsive breakpoints) — canvas à widgets fourni.
 
 ## Décisions
 

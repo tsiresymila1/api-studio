@@ -16,9 +16,11 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { CONTROL_PLANE_URL } from "@/lib/client";
+import { PageWidgets } from "@/components/PageWidgets";
+import type { Widget } from "@/lib/widgets";
 
 type PublicData = {
-  page: { name: string; slug: string; type: string };
+  page: { name: string; slug: string; type: string; config?: Record<string, unknown> };
   schema: Record<string, unknown> | null;
   records: unknown[];
 };
@@ -88,6 +90,35 @@ export default function PublicPage() {
         <h1 className="text-2xl font-semibold">{data.page.name}</h1>
         <CardDescription>Generated page · {columns.length} field(s) · {data.records.length} record(s)</CardDescription>
       </header>
+      {Array.isArray(data.page.config?.widgets) && data.page.config.widgets.length ? (
+        <Card className="mb-4">
+          <CardContent className="p-4">
+            {data.page.type === "form" ? (
+              <div className="mb-4 flex flex-col gap-1">
+                <Label htmlFor="page-token">Write token</Label>
+                <Input id="page-token" type="password" value={writeToken} onChange={(event) => setWriteToken(event.target.value)} placeholder="Shared with the page administrator" />
+              </div>
+            ) : null}
+            <PageWidgets
+              widgets={data.page.config.widgets as Widget[]}
+              title={data.page.name}
+              columns={columns}
+              properties={properties}
+              records={data.records}
+              onSubmit={async (body) => {
+                const response = await fetch(
+                  `${CONTROL_PLANE_URL}/public/${params.workspaceId}/${params.projectId}/${params.slug}/records`,
+                  { method: "POST", headers: { "content-type": "application/json", "x-page-token": writeToken }, body: JSON.stringify(body) },
+                );
+                if (!response.ok) throw new Error((await response.json().catch(() => ({})))?.error ?? "Submission failed.");
+                const refreshed = await fetch(`${CONTROL_PLANE_URL}/public/${params.workspaceId}/${params.projectId}/${params.slug}`).then((r) => r.json()) as PublicData;
+                setData(refreshed);
+              }}
+            />
+          </CardContent>
+        </Card>
+      ) : null}
+
       {data.page.type === "form" ? (
         <Card className="mb-4">
           <CardHeader className="pb-3">

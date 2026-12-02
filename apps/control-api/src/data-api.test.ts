@@ -140,3 +140,34 @@ test("CRM template creates schemas, sample records and pages", async () => {
     store.close();
   }
 });
+
+test("multi-level relations are joined in one SQL query", async () => {
+  const { store, workspace, project } = setup();
+  try {
+    const conn = store.listConnections(project.id)[0]!;
+    const query = createDatabaseHandler(store, workspace.id);
+    await query({ connectionId: conn.id, sql: 'CREATE TABLE IF NOT EXISTS "companies_j" ("id" INTEGER PRIMARY KEY, "name" TEXT)' });
+    await query({ connectionId: conn.id, sql: 'CREATE TABLE IF NOT EXISTS "contacts_j" ("id" INTEGER PRIMARY KEY, "name" TEXT, "company_id" INTEGER)' });
+    await query({ connectionId: conn.id, sql: 'CREATE TABLE IF NOT EXISTS "deals_j" ("id" INTEGER PRIMARY KEY, "title" TEXT, "contact_id" INTEGER)' });
+    await query({ connectionId: conn.id, sql: 'INSERT INTO "companies_j" ("name") VALUES (?)', params: ["Acme"] });
+    await query({ connectionId: conn.id, sql: 'INSERT INTO "contacts_j" ("name", "company_id") VALUES (?, ?)', params: ["Ada", 1] });
+    await query({ connectionId: conn.id, sql: 'INSERT INTO "deals_j" ("title", "contact_id") VALUES (?, ?)', params: ["Big deal", 1] });
+    const companies = store.createSchema({ workspaceId: workspace.id, projectId: project.id, name: "companies_j", version: "1.0.0", schemaJson: { type: "object", properties: { id: { type: "integer", primaryKey: true }, name: { type: "string" } } } })!;
+    const contacts = store.createSchema({ workspaceId: workspace.id, projectId: project.id, name: "contacts_j", version: "1.0.0", schemaJson: { type: "object", properties: { id: { type: "integer", primaryKey: true }, name: { type: "string" }, company_id: { type: "integer", relation: { schemaId: companies.id, field: "id" } } } } })!;
+    const deals = store.createSchema({ workspaceId: workspace.id, projectId: project.id, name: "deals_j", version: "1.0.0", schemaJson: { type: "object", properties: { id: { type: "integer", primaryKey: true }, title: { type: "string" }, contact_id: { type: "integer", relation: { schemaId: contacts.id, field: "id" } } } } })!;
+    let calls = 0;
+    setQueryFactory((s, w) => {
+      const base = createDatabaseHandler(s, w);
+      return async (request) => { calls++; return base(request); };
+    });
+    const ctx = createDataContext(store, workspace.id, project.id, "user-1", ["viewer"], deals.id)!;
+    const rows = await listRecords(ctx, { expand: ["contact_id.company_id"] }) as Array<Record<string, unknown>>;
+    assert.equal(calls, 1);
+    const contact = (rows[0]?.contact_id_detail as Array<Record<string, unknown>>)[0]!;
+    const company = (contact.company_id_detail as Array<Record<string, unknown>>)[0]!;
+    assert.equal(company.name, "Acme");
+    setQueryFactory(createDatabaseHandler);
+  } finally {
+    store.close();
+  }
+});

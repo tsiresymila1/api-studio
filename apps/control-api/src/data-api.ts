@@ -89,6 +89,7 @@ function selectColumns(ctx: DataContext): string {
 }
 
 export interface ListOptions {
+  id?: string | number;
   q?: string;
   expand?: string[];
   sort?: string;
@@ -112,100 +113,141 @@ function relationMeta(ctx: DataContext, field: string): { schemaId: string; fiel
   };
 }
 
-async function expandOne(
-  ctx: DataContext,
-  rows: unknown[],
-  path: string[],
-): Promise<unknown[]> {
-  if (!path.length || path.length > 5) return rows;
-  const field = path[0]!;
-  const meta = relationMeta(ctx, field);
-  if (!meta) return rows;
-  const target = createDataContext(ctx.store, ctx.workspaceId, ctx.projectId, ctx.userId, ctx.userRoles, meta.schemaId);
-  if (!target) return rows;
-  const ids = new Set<string>();
-  for (const row of rows) {
-    if (!row || typeof row !== "object") continue;
-    const value = (row as Record<string, unknown>)[field];
-    const values = Array.isArray(value) ? value : [value];
-    for (const item of values) if (item !== null && item !== undefined) ids.add(String(item));
+type JoinSpec = {
+  alias: string;
+  table: string;
+  leftAlias: string;
+  leftField: string;
+  rightField: string;
+  pathKey: string;
+  ctx: DataContext;
+};
+
+function expandPaths(ctx: DataContext, fields: string[]): string[][] {
+  if (!fields.length) return [];
+  if (fields.includes("*")) {
+    return Object.keys(properties(ctx))
+      .filter((key) => relationMeta(ctx, key))
+      .map((key) => [key]);
   }
-  if (!ids.size) return rows;
-  const list = [...ids];
-  const result = await ctx.query({
-    connectionId: target.connectionId,
-    sql: `SELECT ${selectColumns(target) || "*"} FROM ${quote(target.schemaName, target.driver)} WHERE ${quote(meta.field, target.driver)} IN (${list.map(() => "?").join(", ")})`,
-    params: list,
-  });
-  const byKey = new Map<string, unknown>();
-  for (const item of result.rows) {
-    if (item && typeof item === "object") byKey.set(String((item as Record<string, unknown>)[meta.field]), item);
-  }
-  const details: unknown[] = [];
-  for (const row of rows) {
-    if (!row || typeof row !== "object") continue;
-    const record = row as Record<string, unknown>;
-    const value = record[field];
-    const values = Array.isArray(value) ? value : [value];
-    const items = values.map((item) => (item === null || item === undefined ? null : byKey.get(String(item)) ?? null));
-    record[`${field}_detail`] = items;
-    details.push(...items.filter((item) => item !== null));
-  }
-  if (path.length > 1 && details.length) await expandOne(target, details, path.slice(1));
-  return rows;
+  return fields.map((field) => field.split(".").filter(Boolean)).filter((path) => path.length && path.length <= 5);
 }
 
-async function expandRows(ctx: DataContext, rows: unknown[], fields: string[]): Promise<unknown[]> {
-  if (!fields.length) return rows;
-  const expandAll = fields.includes("*");
-  const paths = expandAll
-    ? Object.keys(properties(ctx)).filter((key) => relationMeta(ctx, key)).map((key) => [key])
-    : fields.map((field) => field.split(".").filter(Boolean));
-  for (const path of paths) await expandOne(ctx, rows, path);
-  return rows;
+function buildJoins(ctx: DataContext, paths: string[][]): JoinSpec[] {
+  const joins: JoinSpec[] = [];
+  for (const path of paths) {
+    let current = ctx;
+    let leftAlias = "t0";
+    let pathKey = "";
+    for (const field of path) {
+      const meta = relationMeta(current, field);
+      if (!meta) break;
+      const target = createDataContext(ctx.store, ctx.workspaceId, ctx.projectId, ctx.userId, ctx.userRoles, meta.schemaId);
+      if (!target) break;
+      const alias = `t${joins.length + 1}`;
+      pathKey = pathKey ? `${pathKey}__${field}` : field;
+      joins.push({
+        alias,
+        table: target.schemaName,
+        leftAlias,
+        leftField: field,
+        rightField: meta.field,
+        pathKey,
+        ctx: target,
+      });
+      current = target;
+      leftAlias = alias;
+    }
+  }
+  return joins;
+}
+
+function hydrateJoined(flat: Record<string, unknown>, joins: JoinSpec[], primary: string): Record<string, unknown> {
+  const root: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(flat)) {
+    if (!key.includes("__")) root[key] = value;
+  }
+  for (const join of [...joins].sort((a, b) => a.pathKey.length - b.pathKey.length)) {
+    const prefix = `${join.pathKey}__`;
+    const detail: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(flat)) {
+      if (key.startsWith(prefix)) detail[key.slice(prefix.length)] = value;
+    }
+    if (!Object.keys(detail).length) continue;
+    const segments = join.pathKey.split("__");
+    let holder = root;
+    for (let i = 0; i < segments.length - 1; i++) {
+      const key = `${segments[i]}_detail`;
+      if (Array.isArray(holder)) holder = (holder[0] ??= {}) as Record<string, unknown>;
+      if (!holder[key] || typeof holder[key] !== "object") holder[key] = {};
+      holder = holder[key] as Record<string, unknown>;
+    }
+    if (Array.isArray(holder)) holder = (holder[0] ??= {}) as Record<string, unknown>;
+    holder[`${segments[segments.length - 1]}_detail`] = [detail];
+  }
+  return root;
 }
 
 export async function listRecords(ctx: DataContext, options: ListOptions = {}): Promise<unknown[]> {
   const props = properties(ctx);
+  const paths = expandPaths(ctx, options.expand ?? []);
+  const joins = buildJoins(ctx, paths);
+  const alias = (column: string) => (joins.length ? `t0.${quote(column, ctx.driver)}` : quote(column, ctx.driver));
   const clauses: string[] = [];
   const params: unknown[] = [];
-  const owner = ownerClause(ctx);
-  if (owner.sql) { clauses.push(`${quote("owner_id", ctx.driver)} = ?`); params.push(...owner.params); }
+  if (options.id !== undefined) { clauses.push(`${alias(primaryKey(ctx))} = ?`); params.push(options.id); }
+  if (ctx.schemaJson["x-owner"] === true && !ctx.userRoles.includes("owner") && !ctx.userRoles.includes("admin")) {
+    clauses.push(`${alias("owner_id")} = ?`);
+    params.push(ctx.userId);
+  }
   if (options.q) {
-    const textColumns = Object.entries(props)
-      .filter(([, value]) => value.type === "string")
-      .map(([key]) => quote(key, ctx.driver));
+    const textColumns = Object.entries(props).filter(([, value]) => value.type === "string").map(([key]) => alias(key));
     if (textColumns.length) {
       clauses.push(`(${textColumns.map((column) => `${column} LIKE ?`).join(" OR ")})`);
       for (let i = 0; i < textColumns.length; i++) params.push(`%${options.q}%`);
     }
   }
   const where = clauses.length ? ` WHERE ${clauses.join(" AND ")}` : "";
-  const sort = options.sort && props[options.sort] ? quote(options.sort, ctx.driver) : null;
+  const sort = options.sort && props[options.sort] ? alias(options.sort) : null;
   const order = sort ? ` ORDER BY ${sort} ${options.order === "desc" ? "DESC" : "ASC"}` : "";
-  const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
-  const offset = Math.max(options.offset ?? 0, 0);
-  const pagination = ctx.driver === "mysql" ? ` LIMIT ${limit} OFFSET ${offset}` : ` LIMIT ${limit} OFFSET ${offset}`;
+
+  if (!joins.length) {
+    const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
+    const offset = Math.max(options.offset ?? 0, 0);
+    const result = await ctx.query({
+      connectionId: ctx.connectionId,
+      sql: `SELECT ${selectColumns(ctx) || "*"} FROM ${quote(ctx.schemaName, ctx.driver)}${where}${order} LIMIT ${limit} OFFSET ${offset}`,
+      params,
+    });
+    return result.rows;
+  }
+
+  const selected: string[] = Object.keys(props).map((key) => `t0.${quote(key, ctx.driver)} AS ${quote(key, ctx.driver)}`);
+  const joinSql = joins
+    .map((join) => {
+      for (const key of Object.keys(properties(join.ctx))) {
+        selected.push(`${join.alias}.${quote(key, join.ctx.driver)} AS ${quote(`${join.pathKey}__${key}`, join.ctx.driver)}`);
+      }
+      return `LEFT JOIN ${quote(join.table, join.ctx.driver)} AS ${join.alias} ON ${join.leftAlias}.${quote(join.leftField, ctx.driver)} = ${join.alias}.${quote(join.rightField, join.ctx.driver)}`;
+    })
+    .join(" ");
   const result = await ctx.query({
     connectionId: ctx.connectionId,
-    sql: `SELECT ${selectColumns(ctx) || "*"} FROM ${quote(ctx.schemaName, ctx.driver)}${where}${order}${pagination}`,
+    sql: `SELECT ${selected.join(", ")} FROM ${quote(ctx.schemaName, ctx.driver)} AS t0 ${joinSql}${where}${order}`,
     params,
   });
-  return expandRows(ctx, result.rows, options.expand ?? []);
+  const rows = result.rows
+    .map((row) => hydrateJoined(row as Record<string, unknown>, joins, primaryKey(ctx)))
+    .filter((row, index, all) => all.findIndex((item) => String(item[primaryKey(ctx)]) === String(row[primaryKey(ctx)])) === index);
+  const offset = Math.max(options.offset ?? 0, 0);
+  const limit = Math.min(Math.max(options.limit ?? 100, 1), 500);
+  return rows.slice(offset, offset + limit);
 }
 
 export async function getRecord(ctx: DataContext, id: string | number, expand: string[] = []): Promise<unknown | null> {
-  const owner = ownerClause(ctx);
-  const clauses = [`${quote(primaryKey(ctx), ctx.driver)} = ?`];
-  const params: unknown[] = [id];
-  if (owner.sql) { clauses.push(`${quote("owner_id", ctx.driver)} = ?`); params.push(...owner.params); }
-  const result = await ctx.query({
-    connectionId: ctx.connectionId,
-    sql: `SELECT ${selectColumns(ctx) || "*"} FROM ${quote(ctx.schemaName, ctx.driver)} WHERE ${clauses.join(" AND ")} LIMIT 1`,
-    params,
-  });
-  const rows = await expandRows(ctx, result.rows, expand);
-  return rows[0] ?? null;
+  const list = await listRecords(ctx, { expand, id, limit: 1 });
+  const found = list.find((row) => String((row as Record<string, unknown>)[primaryKey(ctx)]) === String(id));
+  return found ?? null;
 }
 
 export function validateRecord(ctx: DataContext, body: unknown, partial = false): SchemaValidationIssue[] {

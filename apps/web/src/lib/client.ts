@@ -591,6 +591,10 @@ export const client = {
       ),
     create: (projectId: string, input: { slug: string; name: string; schemaId?: string | null; type?: string }) =>
       request<{ id: string }>(`/projects/${encodeURIComponent(projectId)}/pages`, { method: "POST", body: input }),
+    get: (id: string) =>
+      request<{ id: string; slug: string; name: string; schemaId: string | null; type: string; config: Record<string, unknown> }>(`/pages/${encodeURIComponent(id)}`),
+    update: (id: string, config: Record<string, unknown>) =>
+      request<{ id: string }>(`/pages/${encodeURIComponent(id)}`, { method: "PUT", body: { config } }),
     remove: (id: string) => request<null>(`/pages/${encodeURIComponent(id)}`, { method: "DELETE" }),
     public: (workspaceId: string, projectId: string, slug: string) =>
       request<{

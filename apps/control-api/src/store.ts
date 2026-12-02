@@ -1897,6 +1897,11 @@ export class Store {
     return row ? { ...row, config: JSON.parse(String(row.config_json ?? "{}")) } : null;
   }
 
+  updatePage(id: string, config: Record<string, unknown>): Record<string, unknown> | null {
+    const result = this.db.prepare("UPDATE app_pages SET config_json = ? WHERE id = ?").run(JSON.stringify(config), id);
+    return result.changes > 0 ? this.getPage(id) : null;
+  }
+
   deletePage(id: string): boolean {
     return this.db.prepare("DELETE FROM app_pages WHERE id = ?").run(id).changes > 0;
   }
