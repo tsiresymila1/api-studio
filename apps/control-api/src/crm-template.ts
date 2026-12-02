@@ -1,5 +1,5 @@
 import type { DatabaseQueryHandler } from "api-ir";
-import { quote } from "./schema-sql.ts";
+import { quote, type DatabaseDriver } from "./schema-sql.ts";
 import type { Store } from "./store.ts";
 
 type SchemaSpec = {
@@ -84,6 +84,7 @@ export async function createCrmTemplate(
   projectId: string,
   query: DatabaseQueryHandler,
   connectionId: string,
+  driver: DatabaseDriver = "sqlite",
 ): Promise<{ schemas: string[]; pages: string[] }> {
   const createdSchemas: string[] = [];
   for (const spec of SCHEMAS) {
@@ -100,17 +101,17 @@ export async function createCrmTemplate(
     if (!schema) continue;
     createdSchemas.push(schema.id);
     const columns = Object.entries(spec.schemaJson.properties as Record<string, Record<string, unknown>>);
-    const ddl = `CREATE TABLE IF NOT EXISTS ${quote(spec.name, "sqlite")} (${columns
-      .map(([key, value]) => `${quote(key, "sqlite")} ${value.type === "number" ? "REAL" : value.type === "integer" ? "INTEGER" : "TEXT"}${value.primaryKey ? " PRIMARY KEY" : ""}`)
+    const ddl = `CREATE TABLE IF NOT EXISTS ${quote(spec.name, driver)} (${columns
+      .map(([key, value]) => `${quote(key, driver)} ${value.type === "number" ? "REAL" : value.type === "integer" ? "INTEGER" : "TEXT"}${value.primaryKey ? " PRIMARY KEY" : ""}`)
       .join(", ")})`;
     await query({ connectionId, sql: ddl });
-    const count = await query({ connectionId, sql: `SELECT COUNT(*) AS total FROM ${quote(spec.name, "sqlite")}` });
+    const count = await query({ connectionId, sql: `SELECT COUNT(*) AS total FROM ${quote(spec.name, driver)}` });
     if (!count.rows.length || Number((count.rows[0] as { total?: number }).total ?? 0) === 0) {
       for (const row of spec.rows) {
         const fields = Object.keys(row);
         await query({
           connectionId,
-          sql: `INSERT INTO ${quote(spec.name, "sqlite")} (${fields.map((field) => quote(field, "sqlite")).join(", ")}) VALUES (${fields.map(() => "?").join(", ")})`,
+          sql: `INSERT INTO ${quote(spec.name, driver)} (${fields.map((field) => quote(field, "sqlite")).join(", ")}) VALUES (${fields.map(() => "?").join(", ")})`,
           params: fields.map((field) => row[field]),
         });
       }

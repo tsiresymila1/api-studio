@@ -2,7 +2,7 @@ import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { createServer as createHttpServer, type Server as HttpServer } from "node:http";
 import { createServer as createTcpServer, type Server as TcpServer } from "node:net";
-import { mkdtempSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -455,7 +455,8 @@ test("connectivity tests use bounded loopback/local targets and return generic o
       driver: "sqlite",
       url: join(sqliteDir, "does-not-exist.sqlite"),
     });
-    assert.equal((await outcome(missingFileConn.id)).ok, false);
+    assert.equal((await outcome(missingFileConn.id)).ok, true);
+    assert.ok(existsSync(join(sqliteDir, "does-not-exist.sqlite")));
 
     const redisConn = await createConnection(app, owner.token, createdProject.id, "redis", "Local redis", {
       url: tcpTarget.url,

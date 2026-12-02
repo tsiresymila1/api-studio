@@ -27,6 +27,12 @@ import {
 import { client, failureMessage, type ConnectionRecord, type EnvironmentVariable } from "@/lib/client";
 import { JsonEditor } from "./ui";
 
+const DB_URLS: Record<string, string> = {
+  sqlite: "file:data.db",
+  postgres: "postgresql://user:password@localhost:5432/database",
+  mysql: "mysql://user:password@localhost:3306/database",
+};
+
 const TYPES = [
   { id: "http", label: "HTTP / REST", icon: Globe2, config: { baseUrl: "https://api.example.com", headers: {} } },
   { id: "oauth2", label: "OAuth 2.0", icon: PlugZap, config: { tokenUrl: "https://auth.example.com/token", clientId: "", clientSecret: "" } },
@@ -145,7 +151,44 @@ export function IntegrationsPanel({ projectId, environment }: { projectId: strin
                 <Input id="connection-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Primary database" />
               </div>
             </div>
-            <JsonEditor label="Configuration" value={config} onCommit={(value) => setConfig(value as Record<string, unknown>)} rows={5} compact />
+            {type === "database" ? (
+              <div className="flex flex-col gap-3 rounded-md border bg-muted/20 p-3">
+                <div className="flex flex-col gap-1">
+                  <Label>Driver</Label>
+                  <Select
+                    value={String(config.driver ?? "sqlite")}
+                    onValueChange={(value) => setConfig({ driver: value, url: DB_URLS[String(value)] ?? "" })}
+                  >
+                    <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="sqlite">SQLite (local file)</SelectItem>
+                        <SelectItem value="postgres">PostgreSQL</SelectItem>
+                        <SelectItem value="mysql">MySQL / MariaDB</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex flex-col gap-1">
+                  <Label htmlFor="connection-url">
+                    {config.driver === "sqlite" ? "Database file" : "Connection URL"}
+                  </Label>
+                  <Input
+                    id="connection-url"
+                    value={String(config.url ?? "")}
+                    onChange={(event) => setConfig((current) => ({ ...current, url: event.target.value }))}
+                    placeholder={DB_URLS[String(config.driver ?? "sqlite")]}
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    {config.driver === "sqlite"
+                      ? "A relative path or file: URL. The file is created automatically if missing."
+                      : "Include user, password, host, port and database. Credentials are encrypted at rest and never shown again."}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <JsonEditor label="Configuration" value={config} onCommit={(value) => setConfig(value as Record<string, unknown>)} rows={5} compact />
+            )}
             <div><Button type="submit" disabled={!projectId}>Add connection</Button></div>
           </form>
         </CardContent>

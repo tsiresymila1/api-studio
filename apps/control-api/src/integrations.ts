@@ -1,6 +1,10 @@
 import { existsSync, statSync } from "node:fs";
 import { connect } from "node:net";
 import { DatabaseSync } from "node:sqlite";
+import { dirname } from "node:path";
+import { mkdirSync } from "node:fs";
+import pg from "pg";
+import mysql from "mysql2/promise";
 import { fileURLToPath } from "node:url";
 import { maskSecret, redactUrl } from "./crypto.ts";
 
@@ -109,6 +113,15 @@ export function validateConnection(
         });
       }
       requireString("url");
+      if (typeof config.url === "string") {
+        if (config.driver === "postgres") {
+          if (!/^postgres(ql)?:\/\//.test(config.url)) issues.push({ field: "config.url", message: "Use postgresql://user:password@host:5432/database." });
+        } else if (config.driver === "mysql") {
+          if (!/^mysql:\/\//.test(config.url)) issues.push({ field: "config.url", message: "Use mysql://user:password@host:3306/database." });
+        } else if (config.url.includes("\0")) {
+          issues.push({ field: "config.url", message: "Invalid SQLite file path." });
+        }
+      }
       if (config.database !== undefined && typeof config.database !== "string") {
         issues.push({ field: "config.database", message: "database must be a string." });
       }
@@ -161,7 +174,7 @@ export function publicConfig(
       };
     case "database":
       return {
-        driver: config.driver === "postgres" ? "postgres" : "sqlite",
+        driver: config.driver === "postgres" || config.driver === "mysql" ? config.driver : "sqlite",
         url: redactUrl(config.url),
         database: typeof config.database === "string" ? config.database : "",
       };
@@ -211,6 +224,7 @@ export interface TestResult {
 const TEST_TIMEOUT_MS = 3000;
 const DEFAULT_PORTS: Record<string, number> = {
   postgres: 5432,
+  mysql: 3306,
   redis: 6379,
   rabbitmq: 5672,
 };
@@ -283,21 +297,55 @@ function sqliteCheck(url: unknown): TestResult {
     return failure("Invalid database path.");
   }
   let filePath = url;
-  if (url.startsWith("file:")) {
+  if (url.startsWith("file://")) {
     try {
       filePath = fileURLToPath(url);
     } catch {
       return failure("Invalid database path.");
     }
+  } else if (url.startsWith("file:")) {
+    filePath = url.slice("file:".length);
   }
   try {
-    if (!existsSync(filePath)) return failure("Database file not found.");
-    if (!statSync(filePath).isFile()) return failure("Database path is not a file.");
-    const db = new DatabaseSync(filePath, { readOnly: true });
+    if (existsSync(filePath) && !statSync(filePath).isFile()) return failure("Database path is not a file.");
+    const parent = dirname(filePath);
+    try {
+      mkdirSync(parent, { recursive: true });
+    } catch {
+      return failure("Cannot create the parent directory.");
+    }
+    const created = !existsSync(filePath);
+    const db = new DatabaseSync(filePath);
     db.close();
-    return { ok: true, message: "Database file opened read-only." };
+    return { ok: true, message: created ? "SQLite file created." : "SQLite file opened." };
   } catch {
     return failure("Database file could not be opened.");
+  }
+}
+
+async function postgresCheck(url: unknown): Promise<TestResult> {
+  if (typeof url !== "string" || !/^postgres(ql)?:\/\//.test(url)) return failure("Use a postgresql:// connection URL.");
+  const client = new pg.Client({ connectionString: url, connectionTimeoutMillis: TEST_TIMEOUT_MS });
+  try {
+    await client.connect();
+    return { ok: true, message: "PostgreSQL connection established." };
+  } catch {
+    return failure("PostgreSQL connection refused or credentials invalid.");
+  } finally {
+    await client.end().catch(() => undefined);
+  }
+}
+
+async function mysqlCheck(url: unknown): Promise<TestResult> {
+  if (typeof url !== "string" || !/^mysql:\/\//.test(url)) return failure("Use a mysql:// connection URL.");
+  let connection: Awaited<ReturnType<typeof mysql.createConnection>> | null = null;
+  try {
+    connection = await mysql.createConnection({ uri: url, connectTimeout: TEST_TIMEOUT_MS });
+    return { ok: true, message: "MySQL connection established." };
+  } catch {
+    return failure("MySQL connection refused or credentials invalid.");
+  } finally {
+    await connection?.end().catch(() => undefined);
   }
 }
 
@@ -316,8 +364,8 @@ export async function testConnection(
       case "oauth2":
         return await httpCheck(config.tokenUrl);
       case "database":
-        if (config.driver === "postgres") return await tcpCheck(config.url, "postgres");
-        if (config.driver === "mysql") return await tcpCheck(config.url, "mysql");
+        if (config.driver === "postgres") return await postgresCheck(config.url);
+        if (config.driver === "mysql") return await mysqlCheck(config.url);
         return sqliteCheck(config.url);
       case "redis":
         return await tcpCheck(config.url, "redis");

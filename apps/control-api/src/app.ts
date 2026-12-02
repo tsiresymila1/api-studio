@@ -2584,6 +2584,7 @@ export function createApp(store: Store, options: CreateAppOptions = {}) {
           project.id,
           createDatabaseHandler(store, project.workspace_id),
           connection.id,
+          (String(connection.config.driver ?? "sqlite") as "sqlite" | "postgres" | "mysql"),
         );
         return c.json(result, 201);
       } catch (error) {
