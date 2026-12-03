@@ -612,11 +612,11 @@ export default function StudioPage() {
             <button className="hover:underline" onClick={() => { window.location.href = "/home"; }} title="Back to projects">
               {workspaces.find((item) => item.id === workspaceId)?.name ?? "Workspace"}
             </button>
-            <span className="muted">/</span>
+            <span className="sep">/</span>
             <button className="hover:underline" onClick={() => { window.location.href = "/home"; }} title="Back to projects">
               {projects.find((item) => item.id === projectId)?.name ?? "Project"}
             </button>
-            <span className="muted">/</span>
+            <span className="sep">/</span>
             <strong>{api?.name ?? "No API"}</strong>
           </div>
           <div className="admin-top-actions">
@@ -639,7 +639,6 @@ export default function StudioPage() {
                 </SelectGroup>
               </SelectContent>
             </Select>
-            <Separator orientation="vertical" className="h-5" />
             <Button size="sm" onClick={() => setRightTab("test")}>
               <CirclePlay data-icon="inline-start" /> Test
             </Button>

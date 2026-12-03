@@ -169,7 +169,7 @@ export default function HomePage() {
           <div className="admin-breadcrumb">
             <strong>{NAV.find((item) => item.id === section)?.label}</strong>
             {section === "projects" && workspaces.find((item) => item.id === workspaceId) ? (
-              <><span>/</span><span>{workspaces.find((item) => item.id === workspaceId)?.name}</span></>
+              <><span className="sep">/</span><span>{workspaces.find((item) => item.id === workspaceId)?.name}</span></>
             ) : null}
           </div>
           <div className="admin-top-actions">

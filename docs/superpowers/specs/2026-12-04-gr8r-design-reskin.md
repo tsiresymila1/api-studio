@@ -6,16 +6,19 @@ across the API Studio admin UI. The studio keeps every route, component and beha
 this is a CSS-level reskin, not a port of gr8r's plain-JS component library.
 
 ## Approach chosen
-**Full visual reskin via `apps/web/src/app/globals.css`.**
-- Replace shadcn semantic tokens with gr8r's warm off-white / ink palette and swappable indigo accent.
-- Use the already-installed Geist font (currently shadowed by an "Outfit" override).
-- Restyle the admin shell (sidebar, nav groups, topbar breadcrumbs, inspector, tables, statusbar)
-  to gr8r's compact 30px row rhythm, 252px sidebar, 46px topbar, 24px content gutter and
-  hairline borders with raised active items.
-- Map semantic status colors to gr8r's green/amber/red/blue/violet tokens.
-- Kept: shadcn component structure, React Flow canvas, all dialogs/forms, dark mode via `next-themes`.
-- Rejected: wholesale port of gr8r's JS components (high regression risk, no benefit for
-  functionality that already exists here); token-only tweak (insufficient visual fidelity).
+**Clean rebuild — `globals.css` written from scratch from gr8r's tokens/shell/components,
+not layered over the old design.** Follow-up feedback confirmed the first overlay attempt still
+looked like the old UI, so all legacy styles were removed.
+- gr8r palette on `:root`, redefined (not inverted) `.dark`; Geist 13.5px; 16px/1.8 icons
+  matching gr8r's Lucide subset.
+- New shell rules: 252px grouped sidebar with raised active items, 46px breadcrumb topbar,
+  24px gutter, dense tables, 360px inspector with wrapping segmented tabs.
+- Minor structural fixes: removed a stray separator in the editor topbar, fixed the node picker's
+  chevron escaping its control, breadcrumb separators.
+- Kept: shadcn component structure, React Flow canvas, all dialogs/forms, dark mode via `next-themes`,
+  every route and behavior.
+- Rejected: wholesale port of gr8r's JS components (high regression risk); styling on top of the
+  previous CSS (left behind mismatched sizes and stray elements).
 
 ## Constraints
 - No new dependencies. No component/route rewrites. Dark mode must keep working.

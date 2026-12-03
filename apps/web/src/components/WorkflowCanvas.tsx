@@ -155,17 +155,19 @@ export function WorkflowCanvas({
         </div>
         <div className="canvas-toolbar-right">
           <div className="node-picker">
-            <select
-              className="select select-compact"
-              aria-label="Node type to add"
-              value={newType}
-              onChange={(event) => setNewType(event.target.value as WorkflowNodeType)}
-            >
-              {NODE_TYPES.map((type) => (
-                <option key={type} value={type}>{getNodeDefinition(type)?.label ?? type}</option>
-              ))}
-            </select>
-            <ChevronDown size={13} />
+            <div className="select-wrap">
+              <select
+                className="select select-compact"
+                aria-label="Node type to add"
+                value={newType}
+                onChange={(event) => setNewType(event.target.value as WorkflowNodeType)}
+              >
+                {NODE_TYPES.map((type) => (
+                  <option key={type} value={type}>{getNodeDefinition(type)?.label ?? type}</option>
+                ))}
+              </select>
+              <ChevronDown size={13} />
+            </div>
           </div>
           <button className="button button-small" onClick={() => onAddNode(newType)}>
             <Plus size={14} /> Add node
