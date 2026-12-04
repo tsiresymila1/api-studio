@@ -121,6 +121,7 @@ export default function StudioPage() {
   const [section, setSection] = useState<Section>("workflows");
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [nodeModalOpen, setNodeModalOpen] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
   const [sessionReady, setSessionReady] = useState(false);
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
@@ -334,49 +335,6 @@ export default function StudioPage() {
     return () => context.revert();
   }, [session]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      const modifier = event.metaKey || event.ctrlKey;
-      const target = event.target as HTMLElement | null;
-      const typing =
-        target !== null &&
-        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
-
-      if (modifier && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setPaletteOpen(true);
-        return;
-      }
-      if (!modifier && (event.key === "?" || (event.shiftKey && event.key === "/")) && !typing) {
-        event.preventDefault();
-        setShortcutsOpen(true);
-        return;
-      }
-      if (!modifier) return;
-      if (event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        saveNow();
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        setSection("workflows");
-        setRightTab("test");
-        setRunSignal((value) => value + 1);
-      } else if (event.shiftKey && event.key.toLowerCase() === "p") {
-        event.preventDefault();
-        setRightTab("publish");
-      } else if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(event.key)) {
-        event.preventDefault();
-        const next = SECTIONS[Number(event.key) - 1];
-        if (next) {
-          setSection(next.id);
-          setRightTab(next.id === "access" ? "keys" : next.id === "monitoring" ? "events" : "config");
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [saveNow]);
-
   const handleConnect = useCallback((connection: Connection) => {
     const check = checkConnection(connection, nodes, edges);
     if (!check.valid) {
@@ -423,6 +381,76 @@ export default function StudioPage() {
     setNodes((current) => [...current, copy]);
     setSelectedNodeId(copy.id);
   }, [nodes, selectedNodeId, setNodes]);
+
+  const handleReconnect = useCallback((oldEdge: Edge, connection: Connection) => {
+    const check = checkConnection(connection, nodes, edges.filter((edge) => edge.id !== oldEdge.id));
+    if (!check.valid) {
+      setNotice(check.reason ?? "Connection rejected.");
+      return;
+    }
+    setEdges((current) => current.map((edge) => edge.id === oldEdge.id
+      ? { ...edge, ...connection, animated: true }
+      : edge));
+    setNotice("Connection moved");
+  }, [edges, nodes, setEdges]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      const modifier = event.metaKey || event.ctrlKey;
+      const target = event.target as HTMLElement | null;
+      const typing =
+        target !== null &&
+        (["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName) || target.isContentEditable);
+      const key = event.key.toLowerCase();
+
+      if (modifier && key === "k") {
+        event.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
+      if (!modifier && (event.key === "?" || (event.shiftKey && event.key === "/")) && !typing) {
+        event.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
+      if (!modifier) {
+        if (typing) return;
+        if ((event.key === "Delete" || event.key === "Backspace") && section === "workflows" && selectedNodeId) {
+          event.preventDefault();
+          handleDeleteNode();
+          setNodeModalOpen(false);
+        } else if (event.key === "Enter" && section === "workflows" && selectedNodeId && !nodeModalOpen) {
+          event.preventDefault();
+          setNodeModalOpen(true);
+        }
+        return;
+      }
+      if (key === "s") {
+        event.preventDefault();
+        saveNow();
+      } else if (event.key === "Enter") {
+        event.preventDefault();
+        setSection("workflows");
+        setRightTab("test");
+        setRunSignal((value) => value + 1);
+      } else if (event.shiftKey && key === "p") {
+        event.preventDefault();
+        setRightTab("publish");
+      } else if (key === "d" && section === "workflows" && selectedNodeId) {
+        event.preventDefault();
+        handleDuplicate();
+      } else if (["1", "2", "3", "4", "5", "6", "7", "8"].includes(event.key)) {
+        event.preventDefault();
+        const next = SECTIONS[Number(event.key) - 1];
+        if (next) {
+          setSection(next.id);
+          setRightTab(next.id === "access" ? "keys" : next.id === "monitoring" ? "events" : "config");
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [handleDeleteNode, handleDuplicate, nodeModalOpen, saveNow, section, selectedNodeId]);
 
   const runValidation = useCallback(async () => {
     if (!api) return;
@@ -661,8 +689,10 @@ export default function StudioPage() {
                     onNodesChange={onNodesChange}
                     onEdgesChange={onEdgesChange}
                     onConnect={handleConnect}
+                    onReconnect={handleReconnect}
                     onConnectionRejected={setNotice}
                     onSelectNode={setSelectedNodeId}
+                    onNodeOpen={() => setNodeModalOpen(true)}
                     onAddNode={handleAddNode}
                     onDuplicate={handleDuplicate}
                     onDelete={handleDeleteNode}
@@ -821,6 +851,48 @@ export default function StudioPage() {
           {rightTab === "audit" && <AuditPanel workspaceId={workspaceId} />}
         </div>
       </aside>
+
+      <Dialog open={nodeModalOpen && selectedNode !== null} onOpenChange={setNodeModalOpen}>
+        <DialogContent
+          className="flex h-[82vh] max-h-[82vh] flex-col overflow-hidden"
+          style={{ width: "min(1024px, 95vw)", maxWidth: "none" }}
+        >
+          <DialogHeader>
+            <DialogTitle>Configure {selectedNode?.data.label ?? "node"}</DialogTitle>
+            <DialogDescription>
+              Set the inputs and behaviour of this node. Changes are saved with the API.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid min-h-0 flex-1 grid-cols-2 gap-4 overflow-y-auto pr-1">
+            <NodeConfigPanel
+              node={selectedNode}
+              issues={issues}
+              onChange={handleConfigChange}
+              onDelete={() => { handleDeleteNode(); setNodeModalOpen(false); }}
+              connections={connections}
+            />
+            <div className="flex flex-col gap-4">
+              <ValidationPanel
+                issues={issues}
+                status={status}
+                disabled={!api}
+                onValidate={runValidation}
+                onCompile={runCompile}
+                onFocus={(id) => { setFocusNodeId(id); setSelectedNodeId(id); }}
+              />
+              <div className="panel">
+                <div className="panel-head"><span className="panel-title">Connections</span></div>
+                <div className="panel-body">
+                  <p className="config-description">
+                    Drag the end of a line in the canvas onto a port of another node to reconnect it.
+                  </p>
+                  <p className="notice">Selected node: {selectedNodeId ?? "none"}</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       <Dialog open={paletteOpen} onOpenChange={setPaletteOpen}>

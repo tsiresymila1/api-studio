@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { Database, FileUp, Plus, Search, Trash2 } from "lucide-react";
+import { Database, FileJson, FileUp, Plus, Search, Trash2 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -18,7 +18,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { client, failureMessage } from "@/lib/client";
-import type { SchemaRecord } from "@/lib/client";
+import type { ConnectionRecord, SchemaRecord } from "@/lib/client";
 import { useConfirm } from "./confirm-dialog";
 
 type Property = { type?: string; title?: string; relation?: { schemaId?: string; field?: string } };
@@ -36,6 +36,20 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
   const [error, setError] = useState("");
   const [attachments, setAttachments] = useState<Array<{ id: string; filename: string; mime: string }>>([]);
   const [uploadFile, setUploadFile] = useState<File | null>(null);
+  const [schemaModalOpen, setSchemaModalOpen] = useState(false);
+  const [newSchemaName, setNewSchemaName] = useState("");
+  const [newSchemaJson, setNewSchemaJson] = useState(`{
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "title": "Name" },
+    "email": { "type": "string", "title": "Email" }
+  },
+  "required": ["name"]
+}`);
+  const [connections, setConnections] = useState<ConnectionRecord[]>([]);
+  const [connectionId, setConnectionId] = useState("");
+  const [applyToDatabase, setApplyToDatabase] = useState(true);
+  const [busy, setBusy] = useState(false);
 
   const schema = useMemo(() => schemas.find((item) => item.id === schemaId) ?? null, [schemas, schemaId]);
   const properties = useMemo<Record<string, Property>>(() => {
@@ -71,6 +85,15 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
   }, [workspaceId, editingId]);
 
   useEffect(() => { void loadSchemas(); }, [loadSchemas]);
+  useEffect(() => {
+    if (!projectId) return;
+    void client.connections.list(projectId).then((result) => {
+      if (!result.ok) return;
+      const databases = result.data.filter((item) => item.type === "database");
+      setConnections(databases);
+      setConnectionId((current) => current || databases[0]?.id || "");
+    });
+  }, [projectId]);
   useEffect(() => { void loadRecords(); }, [loadRecords]);
   useEffect(() => { void loadAttachments(); }, [loadAttachments]);
 
@@ -123,6 +146,45 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
     else setError(failureMessage(result.error));
   };
 
+  const openSchemaModal = () => {
+    setError("");
+    setNewSchemaName("");
+    setSchemaModalOpen(true);
+  };
+
+  const createSchema = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!projectId || busy) return;
+    let parsed: Record<string, unknown>;
+    try {
+      parsed = JSON.parse(newSchemaJson) as Record<string, unknown>;
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || !parsed.properties) {
+        throw new Error("A schema needs an object with a properties field.");
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Invalid JSON schema.");
+      return;
+    }
+    setBusy(true);
+    const result = await client.schemas.create(projectId, newSchemaName.trim() || "Schema", parsed);
+    if (!result.ok) {
+      setError(failureMessage(result.error));
+      setBusy(false);
+      return;
+    }
+    if (applyToDatabase && connectionId) {
+      const applied = await client.connections.applySchema(connectionId, {
+        name: result.data.name,
+        schema: parsed,
+      });
+      if (!applied.ok) setError(failureMessage(applied.error));
+    }
+    await loadSchemas();
+    setSchemaId(result.data.id);
+    setSchemaModalOpen(false);
+    setBusy(false);
+  };
+
   const upload = async () => {
     if (!schemaId || !editingId || !uploadFile) return;
     const data = await new Promise<string>((resolve, reject) => {
@@ -148,14 +210,20 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base"><Database /> Data</CardTitle>
-          <CardDescription>Browse and edit records generated from your JSON schemas.</CardDescription>
+          <CardDescription>
+            A schema is your database model: define fields in JSON, apply it to a connection,
+            and the studio generates the table, the CRUD API, and this grid.
+          </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {!schemas.length ? (
             <div className="empty-state rounded-lg border">
               <div className="empty-state-icon"><Database size={20} /></div>
               <div className="empty-state-title">No schema yet</div>
-              <div className="empty-state-description">Define a schema in Access → Catalog to generate a table and an admin UI.</div>
+              <div className="empty-state-description">
+                Create a model below. The studio will create its table and the form to add records.
+              </div>
+              <Button size="sm" onClick={openSchemaModal}><FileJson /> New schema</Button>
             </div>
           ) : (
             <>
@@ -176,7 +244,8 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
                   </Button>
                 ))}
               </div>
-              <div className="flex justify-end">
+              <div className="flex justify-end gap-2">
+                <Button size="sm" variant="outline" onClick={openSchemaModal}><FileJson /> New schema</Button>
                 <Button size="sm" onClick={openCreate}><Plus /> New record</Button>
               </div>
               <div className="rounded-md border">
@@ -261,6 +330,76 @@ export function DataSection({ projectId, workspaceId }: { projectId: string | nu
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setEditorOpen(false)}>Cancel</Button>
               <Button type="submit">Save</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={schemaModalOpen} onOpenChange={setSchemaModalOpen}>
+        <DialogContent
+          className="flex max-h-[88vh] flex-col overflow-hidden"
+          style={{ width: "min(768px, 95vw)", maxWidth: "none" }}
+        >
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2"><FileJson /> New database model</DialogTitle>
+            <DialogDescription>
+              A JSON Schema describes the fields of a table. The studio creates the table, the CRUD
+              endpoints, and the form you see in this Data screen.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(event) => void createSchema(event)} className="flex min-h-0 flex-1 flex-col gap-3">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="schema-name">Model name</Label>
+                <Input
+                  id="schema-name"
+                  value={newSchemaName}
+                  onChange={(event) => setNewSchemaName(event.target.value)}
+                  placeholder="Customer"
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <Label htmlFor="schema-connection">Database connection</Label>
+                <select
+                  id="schema-connection"
+                  className="select"
+                  value={connectionId}
+                  onChange={(event) => setConnectionId(event.target.value)}
+                >
+                  <option value="">No connection — schema only</option>
+                  {connections.map((item) => (
+                    <option key={item.id} value={item.id}>{item.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <label className="checkbox-field">
+              <input
+                type="checkbox"
+                checked={applyToDatabase}
+                onChange={(event) => setApplyToDatabase(event.target.checked)}
+                disabled={!connectionId}
+              />
+              <span>Create the table on this connection</span>
+            </label>
+            <div className="flex min-h-0 flex-1 flex-col gap-1">
+              <Label htmlFor="schema-json">JSON Schema</Label>
+              <textarea
+                id="schema-json"
+                className="json-editor min-h-56 flex-1"
+                value={newSchemaJson}
+                onChange={(event) => setNewSchemaJson(event.target.value)}
+                spellCheck={false}
+              />
+              <p className="field-hint">Each key in “properties” becomes a column. Add “required” for mandatory fields.</p>
+            </div>
+            {!connections.length ? (
+              <p className="notice">No database connection yet — add one in Access → Integrations to create a real table.</p>
+            ) : null}
+            {error ? <p className="text-sm text-destructive">{error}</p> : null}
+            <DialogFooter>
+              <Button type="button" variant="outline" onClick={() => setSchemaModalOpen(false)}>Cancel</Button>
+              <Button type="submit" disabled={busy}><Database /> {busy ? "Creating…" : "Create model"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

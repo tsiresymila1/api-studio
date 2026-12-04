@@ -15,8 +15,12 @@ const SHORTCUTS: Array<{ keys: string[]; label: string }> = [
   { keys: ["Ctrl", "Shift", "P"], label: "Publish API" },
   { keys: ["Ctrl", "1"], label: "Endpoints" },
   { keys: ["Ctrl", "2"], label: "Workflows" },
-  { keys: ["Ctrl", "3"], label: "Access" },
-  { keys: ["Ctrl", "4"], label: "Monitoring" },
+  { keys: ["Ctrl", "3"], label: "Data" },
+  { keys: ["Ctrl", "4"], label: "Access" },
+  { keys: ["Ctrl", "5"], label: "Monitoring" },
+  { keys: ["Ctrl", "D"], label: "Duplicate selected node" },
+  { keys: ["Delete"], label: "Delete selected node" },
+  { keys: ["Enter"], label: "Configure selected node" },
   { keys: ["?"], label: "Show this help" },
 ];
 

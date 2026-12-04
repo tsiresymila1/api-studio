@@ -91,8 +91,10 @@ export function WorkflowCanvas({
   onNodesChange,
   onEdgesChange,
   onConnect,
+  onReconnect,
   onConnectionRejected,
   onSelectNode,
+  onNodeOpen,
   onAddNode,
   onDuplicate,
   onDelete,
@@ -104,8 +106,10 @@ export function WorkflowCanvas({
   onNodesChange: OnNodesChange<StudioNode>;
   onEdgesChange: OnEdgesChange;
   onConnect: (connection: Connection) => void;
+  onReconnect: (oldEdge: Edge, connection: Connection) => void;
   onConnectionRejected: (reason: string) => void;
   onSelectNode: (id: string | null) => void;
+  onNodeOpen: (id: string) => void;
   onAddNode: (type: WorkflowNodeType) => void;
   onDuplicate: () => void;
   onDelete: () => void;
@@ -195,8 +199,10 @@ export function WorkflowCanvas({
           onNodesChange={onNodesChange}
           onEdgesChange={onEdgesChange}
           onConnect={connect}
+          onReconnect={onReconnect}
+          edgesReconnectable
           isValidConnection={isValidConnection}
-          onNodeClick={(_event, node) => onSelectNode(node.id)}
+          onNodeClick={(_event, node) => { onSelectNode(node.id); onNodeOpen(node.id); }}
           onPaneClick={() => onSelectNode(null)}
           onInit={(flow) => { instance.current = flow; }}
           fitView
@@ -209,7 +215,7 @@ export function WorkflowCanvas({
         </ReactFlow>
       </div>
       <div className="canvas-status">
-        <span>Drag nodes, connect matching ports · invalid connections are rejected</span>
+        <span>Click a node to configure · drag a connection end to move it · Del to remove · Ctrl+D to duplicate</span>
         <span>{selectedNodeId ? `Selected: ${selectedNodeId}` : "No node selected"}</span>
       </div>
     </div>
